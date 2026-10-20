@@ -90,6 +90,8 @@ export function paintText(el: Element, env: MeasureEnv): Primitive[] {
     fill: inkForColor(r.color, env.inks) ?? r.color,
     width: r.rect.width,
     underline: r.underline,
+    // Only when set, so display lists without tracking are unchanged.
+    ...(r.letterSpacing ? { letterSpacing: r.letterSpacing } : {}),
   }));
 }
 

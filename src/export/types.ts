@@ -33,6 +33,8 @@ export interface TextPrimitive {
   fill: string;
   /** Measured on-screen width; the writer scales glyphs horizontally to match it. */
   width?: number;
+  /** Space added after every character, in mm (CSS letter-spacing). Written as PDF character spacing (Tc), which Illustrator opens as tracking. */
+  letterSpacing?: number;
   /** "center" places `x` at the centre of the text. */
   align?: "left" | "center";
   underline?: boolean;

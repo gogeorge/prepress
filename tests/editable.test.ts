@@ -189,3 +189,34 @@ describe("editable text runs", () => {
     expect(xs[2]).toBeCloseTo(6 + screen, 3);
   });
 });
+
+describe("letter-spacing", () => {
+  const MM = 72 / 25.4;
+  const size = 4;
+  const spacing = 0.4; // mm after every character
+  const text = "WHITE 30%";
+  const tracked = (width: number): Primitive[] => [
+    { kind: "text", text, x: 6, baseline: 20, fontSize: size, font: font("sans-serif"), fill: "black", width, letterSpacing: spacing },
+    { kind: "text", text: "after", x: 6, baseline: 30, fontSize: size, font: font("sans-serif"), fill: "black", width: 8 },
+  ];
+
+  it("writes CSS letter-spacing as character spacing, not as a horizontal squeeze", async () => {
+    const helvetica = (await PDFDocument.create()).embedStandardFont(StandardFonts.Helvetica);
+    // The browser's width: glyphs plus the spacing after each character.
+    const screen = helvetica.widthOfTextAtSize(text, size * MM) / MM + spacing * text.length;
+    const res = await writePDF({ spec, inks, primitives: tracked(screen) }, { marks: false });
+    const { page } = await contentOf(res.bytes);
+    expect(page).toContain(`${spacing * MM} Tc`);
+    // The width already matches, so the run is drawn at 100% horizontal scale.
+    const scale = Number(/^(\S+) 0 0 1 \S+ \S+ cm$/m.exec(page)![1]);
+    expect(scale).toBeCloseTo(1, 4);
+  });
+
+  it("keeps the spacing in editable mode and resets it for the runs after", async () => {
+    const res = await writePDF({ spec, inks, primitives: tracked(40) }, { editable: true, marks: false });
+    const { page } = await contentOf(res.bytes);
+    const ops = [...page.matchAll(/^(\S+) Tc$/gm)].map((m) => Number(m[1]));
+    expect(ops).toEqual([spacing * MM, 0]);
+    expect(page.indexOf(" Tc")).toBeLessThan(page.indexOf("Tj"));
+  });
+});

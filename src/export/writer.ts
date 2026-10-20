@@ -13,6 +13,8 @@ import type { FontRef } from "./types.js";
 
 const K = PT_PER_INCH / MM_PER_INCH;
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"]);
+/** fontkit layout features that swap in glyphs the cmap does not reach. Kerning (GPOS) stays on. */
+const NO_SUBSTITUTIONS = { calt: false, liga: false, clig: false, rlig: false, rclt: false, dlig: false };
 
 export interface WriteInput {
   spec: ArtboardSpec;
@@ -103,7 +105,7 @@ function shapeOperators(
 export async function writePdf(input: WriteInput, warnings: string[]): Promise<Uint8Array> {
   const lib = await import("pdf-lib");
   const { PDFDocument, rgb, cmyk, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle, clip, endPath, PDFName, PDFString } = lib;
-  const { beginText, endText, setFillingColor, setFontAndSize, setTextMatrix, showText } = lib;
+  const { beginText, endText, setCharacterSpacing, setFillingColor, setFontAndSize, setTextMatrix, showText } = lib;
   const { spec, marks } = input;
   const editable = input.editable === true;
   const [w, h] = spec.trim;
@@ -158,12 +160,19 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
           // pdf-lib copies unsubsetted font data verbatim, which is only valid for TTF/OTF.
           // Subsetting re-encodes WOFF as TrueType.
           const subset = isWoff(custom.bytes);
-          if (!editable) return doc.embedFont(custom.bytes, { subset });
+          // A whole-font embed writes widths and ToUnicode only for glyphs the cmap
+          // reaches. Contextual substitutions (Manrope's calt turns "-" between
+          // capitals into hyphen.case) pick glyphs outside that set, which then
+          // get the default 1000-unit width and no text: a gap after every such
+          // hyphen, and the hyphen lost on copy. Subsetting avoids it but breaks
+          // CFF (OTF) fonts, so whole embeds lay text out without substitutions.
+          const features = subset ? undefined : NO_SUBSTITUTIONS;
+          if (!editable) return doc.embedFont(custom.bytes, { subset, features });
           // pdf-lib names fonts "<PostScript name>-<random digits>", which Illustrator
           // cannot match to an installed font. Use the real name, tagged when subset.
           const psName = ((await loadFontkit()).create(custom.bytes).postscriptName || custom.source.family).replace(/[^\x21-\x7e]|[()<>[\]{}/%#]/g, "");
           usedFonts(custom.source.family).add(psName);
-          return doc.embedFont(custom.bytes, { subset, customName: subset ? `${subsetTag(psName)}+${psName}` : psName });
+          return doc.embedFont(custom.bytes, { subset, features, customName: subset ? `${subsetTag(psName)}+${psName}` : psName });
         }
         const std = standardFontFor(f);
         const first = (f.family.split(",")[0] ?? f.family).trim().replace(/^["']|["']$/g, "");
@@ -219,7 +228,10 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
             }
           }
           const size = p.fontSize * K;
-          const natural = font.widthOfTextAtSize(text, size);
+          // Letter-spacing follows every character, the last included, as the
+          // browser lays it out; the measured width already contains it.
+          const tracking = (p.letterSpacing ?? 0) * K;
+          const natural = font.widthOfTextAtSize(text, size) + tracking * [...text].length;
           if (editable) {
             // Natural width, no transform: Illustrator shows 100% horizontal scale.
             if (p.width !== undefined && p.width > 0 && Math.abs(natural / (p.width * K) - 1) > WIDTH_TOLERANCE) {
@@ -230,12 +242,16 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
             const x = follows ? prevRun!.drawnEnd : X(p.x) - (p.align === "center" ? natural / 2 : 0);
             const y = Y(p.baseline);
             prevRun = p.width !== undefined && p.align !== "center" ? { baseline: p.baseline, screenEnd: p.x + p.width, drawnEnd: x + natural } : undefined;
+            // Character spacing is graphics state and there is no q/Q here, so
+            // it is set back to zero for the runs that follow.
             page.pushOperators(
               beginText(),
               setFillingColor(color),
               setFontAndSize(fontKey(font), size),
+              ...(tracking ? [setCharacterSpacing(tracking)] : []),
               setTextMatrix(1, 0, 0, 1, x, y),
               showText(font.encodeText(text)),
+              ...(tracking ? [setCharacterSpacing(0)] : []),
               endText(),
             );
             if (p.underline) page.drawRectangle({ x, y: y - size * 0.12, width: natural, height: size * 0.06, color });
@@ -251,6 +267,8 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
           }
           const x = X(p.x) - (p.align === "center" ? (natural * sx) / 2 : 0);
           page.pushOperators(pushGraphicsState(), concatTransformationMatrix(sx, 0, 0, 1, x, Y(p.baseline)));
+          // Inside q/Q, so the spacing ends with this run.
+          if (tracking) page.pushOperators(setCharacterSpacing(tracking));
           page.drawText(text, { x: 0, y: 0, size, font, color });
           if (p.underline) page.drawRectangle({ x: 0, y: -size * 0.12, width: natural, height: size * 0.06, color });
           page.pushOperators(popGraphicsState());

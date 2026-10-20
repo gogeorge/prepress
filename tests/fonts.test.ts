@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, type EmbedFontOptions } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
 import { registerFont, writePDF, xHeightRatioOf } from "../src/core.js";
 import { loadFontkit } from "../src/measure/fonts.js";
 import { isWoff, isWoff2, writePdf } from "../src/export/writer.js";
@@ -60,5 +60,44 @@ describe("font files", () => {
       warnings,
     );
     expect(warnings.join(" ")).toContain("WOFF2");
+  });
+
+  // A whole-font embed only gets widths and ToUnicode for cmap glyphs, so a
+  // contextual alternate (Manrope's hyphen.case) printed as a hyphen plus a
+  // gap and vanished on copy. Whole embeds must lay text out without GSUB
+  // substitutions; subset (WOFF) embeds handle substituted glyphs themselves.
+  it.each([false, true])("embeds whole TTF/OTF fonts without substitutions (editable: %s)", async (editable) => {
+    const fakeTtf = new Uint8Array([0, 1, 0, 0, 0, 0, 0, 0]);
+    const seen: EmbedFontOptions[] = [];
+    const original = PDFDocument.prototype.embedFont;
+    const spy = vi.spyOn(PDFDocument.prototype, "embedFont").mockImplementation(function (this: PDFDocument, font, options) {
+      if (font instanceof Uint8Array) {
+        seen.push(options ?? {});
+        return original.call(this, StandardFonts.Helvetica);
+      }
+      return original.call(this, font, options);
+    });
+    const fontkit = await loadFontkit();
+    const create = vi.spyOn(fontkit, "create").mockReturnValue({ postscriptName: "Fake-Bold" } as never);
+    try {
+      const spec = { id: "t", trim: [50, 20] as const, bleed: 3, safe: 3 };
+      await writePdf(
+        {
+          spec,
+          marks: resolveMarks(spec, false),
+          artwork: [{ kind: "text", text: "COD-CH3036W", x: 1, baseline: 5, fontSize: 3, font: { family: "Fake", weight: 700, italic: false }, fill: "black", color: { space: "rgb", r: 0, g: 0, b: 0 } }],
+          markPrimitives: [],
+          fonts: [{ source: { family: "Fake", weight: 700, src: fakeTtf }, bytes: fakeTtf, xHeightRatio: 0.5 }],
+          editable,
+        },
+        [],
+      );
+    } finally {
+      spy.mockRestore();
+      create.mockRestore();
+    }
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.subset).toBe(false);
+    expect(seen[0]!.features).toMatchObject({ calt: false, liga: false });
   });
 });

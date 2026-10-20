@@ -275,7 +275,7 @@ Pipeline: **render** (vector display list measured from the DOM) â†’ **marks** â
 
 `ExportResult`: `bytes` (`Uint8Array`), `blob`, `inks` (ink-to-CMYK map of the inks used), `issues`, `warnings` (font substitutions and similar), `pageSizeMm`.
 
-The page is trim + bleed + mark area. TrimBox and BleedBox are set. Artwork is clipped to the bleed. Text is vector text; each line is scaled horizontally to match its measured on-screen width so line breaks match the screen. The ink map is embedded as an attached `prepress-inks.json` and in the `PrepressInks` Info entry. v1 output is not PDF/X and has no ICC output intent.
+The page is trim + bleed + mark area. TrimBox and BleedBox are set. Artwork is clipped to the bleed. Text is vector text; each line is scaled horizontally to match its measured on-screen width so line breaks match the screen. CSS `letter-spacing` is written as PDF character spacing (`Tc`), which Illustrator opens as tracking, rather than folded into that scale. Fonts embedded whole (TTF/OTF) are laid out without contextual substitutions (`calt`, `liga` and similar), because the glyphs those pick have no width or text in a whole-font embed. The ink map is embedded as an attached `prepress-inks.json` and in the `PrepressInks` Info entry. v1 output is not PDF/X and has no ICC output intent.
 
 #### PDF for Illustrator
 
