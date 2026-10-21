@@ -294,6 +294,8 @@ What it costs, and what Illustrator does not keep (tested in Illustrator 2024, s
 
 - Text is drawn at the PDF font's natural width, not squeezed to the screen. A line can come out slightly longer or shorter than on screen. `warnings` lists runs that differ by more than 3%.
 - Each style run is its own text object: a line with bold allergens is several objects. Illustrator splits text at every font change, whatever the PDF says.
+- Each line is its own point-text object. Illustrator never builds area text or paragraphs from a PDF.
+- Every raster image opens in a clip group, with or without an alpha channel. Only a vector logo (paths) arrives without one.
 - Everything is on one layer. Illustrator flattens PDF layers.
 - The marks group is a clip group, clipped to the page. That is how Illustrator opens every PDF group.
 - Dielines are not included. Illustrator would open them as printing paths.

@@ -103,12 +103,13 @@ Print output squeezes each text run with a `cm` scale and clips the artwork to t
 | `BaseFont` as written by pdf-lib (`ArialMT-2708`) | Not matched: shows as a missing font, even when Arial is installed. This affected v0.1.0 output. |
 | `BaseFont` = PostScript name, with or without an `ABCDEF+` tag, subset or whole | Matched to the installed font. |
 | Standard-14 names (`Helvetica`, `Times-Bold`) | Matched to the installed fonts. |
+| Raster images, with or without an alpha channel | One clip group around each image. |
 
 **What editable mode does with this:**
 
 - No outer clip.
 - Text runs are drawn as `BT, colour, Tf, Tm, Tj, ET`, with no `q/cm/Q`, at natural width. On one line, a run that started where the previous one ended on screen starts where the previous one actually ends in the PDF. Runs never overlap, but a line can come out longer or shorter than on screen. Runs off by more than 3% are listed in `warnings`.
-- Runs are not merged, since Illustrator splits them anyway.
+- Consecutive runs on one line in the same style are merged into one run (`mergeTextRuns`), because a framework splits text into DOM nodes freely (`{label}: {value}` is three nodes) and each would otherwise open as its own text object. A gap wider than 0.1 em between them becomes a word space, standing in for the dropped whitespace node. A gap wider than 0.6 em (a column, a tab) keeps them apart, and so does any style change, where Illustrator would split anyway. This happens in `paintText`, so it applies to print output from the DOM too: a merged run is scaled as one. Display lists passed to `writePDF` are untouched.
 - Custom fonts are embedded with `BaseFont` set to their PostScript name. Subset fonts (WOFF) are tagged with a six-letter tag derived from the name, so output stays deterministic. TTF/OTF were already embedded whole. WOFF still has to be subset, because that is how pdf-lib converts it to TrueType. The spike showed subsetting does not affect matching. `warnings` lists every font family and PostScript name used.
 - Crop and registration marks go in one Form XObject. Illustrator opens it as a single group (a clip group, clipped to the page) that can be selected and deleted in one step. Artwork stays loose on the page, because any grouping would add clip groups.
 - No OCGs. Illustrator ignores them, and they would only add structure for other viewers.
@@ -117,7 +118,8 @@ Print output squeezes each text run with a `cm` scale and clips the artwork to t
 
 - **Per-panel groups** (an optional `group` on primitives). They would arrive as clip groups, which is what this mode exists to avoid.
 - **Dieline layer.** It relied on an OCG with `/PrintState /OFF`. Illustrator drops OCGs, so the dieline would open as an ordinary printing path. A dieline needs a spot colour (§9), which is still out of scope.
-- **Area text and paragraph reflow.** PDF has no paragraphs, and Illustrator always creates point text.
+- **Area text and paragraph reflow.** PDF has no paragraphs, and Illustrator always creates point text, so every line is its own point-text object.
+- **Images without clip groups.** Illustrator wraps every raster image in a clip group, whatever the PDF says. Only vector artwork (a logo drawn as paths) avoids it.
 
 Re-run the spike after Illustrator updates:
 
