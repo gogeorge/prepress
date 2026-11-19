@@ -12,6 +12,8 @@ export { MandatoryText } from "./components/MandatoryText.js";
 export type { MandatoryTextProps } from "./components/MandatoryText.js";
 export { DeclarationList, localize } from "./components/DeclarationList.js";
 export type { DeclarationItem, DeclarationListProps, HighlightStyle, LocalizedString } from "./components/DeclarationList.js";
+export { Line } from "./components/Line.js";
+export type { LineProps } from "./components/Line.js";
 export { Barcode } from "./components/Barcode.js";
 export type { BarcodeProps } from "./components/Barcode.js";
 export { PreflightPanel } from "./components/PreflightPanel.js";

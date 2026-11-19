@@ -178,6 +178,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     }
     const document: PreflightDocument = { artboard: spec, inks: inkCtx.inks, nodes };
     if (inkCtx.maxInks !== undefined) document.maxInks = inkCtx.maxInks;
+    if (inkCtx.maxTotalInk !== undefined) document.maxTotalInk = inkCtx.maxTotalInk;
     const issues = runPreflight(document, rules);
     const key = JSON.stringify(issues);
     store.set(spec.id, issues);

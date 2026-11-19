@@ -9,6 +9,7 @@ export type { Unit } from "./units/index.js";
 export {
   DEFAULT_INKS,
   inkForColor,
+  inkPlates,
   isTransparent,
   PAPER,
   PAPER_INK,
@@ -16,6 +17,7 @@ export {
   REGISTRATION,
   REGISTRATION_INK,
   resolveInk,
+  totalInk,
   validateInks,
 } from "./inks/index.js";
 export type { Cmyk, Ink, InkMap, ProcessInk, Rgb } from "./inks/index.js";
@@ -42,18 +44,26 @@ export { atLeast, defineRule, PreflightError, runPreflight } from "./preflight/e
 export { bottom, EPSILON_MM, inset, intersect, overhang, rect, right, trimRect, union } from "./preflight/geometry.js";
 export {
   BLEED_SLIVER_MM,
+  backgroundInkAt,
   bleedRule,
   checkDigitRule,
+  DEFAULT_MAX_TOTAL_INK,
   defaultRules,
   inkLimitRule,
+  lineWidthRule,
   minXHeightMm,
   missingContentRule,
   overflowRule,
   quietZoneRule,
+  REGISTRATION_LINE_MM,
+  REGISTRATION_TEXT_PT,
+  registrationRule,
   safeZoneRule,
+  totalInkRule,
   xDimensionRule,
   xHeightRule,
 } from "./preflight/rules/index.js";
+export type { LineWidthOptions } from "./preflight/rules/index.js";
 export { createPreflightStore, defaultPreflightStore } from "./preflight/store.js";
 export type { PreflightStore } from "./preflight/store.js";
 export type {
@@ -63,6 +73,7 @@ export type {
   Issue,
   IssueFix,
   Level,
+  LineNode,
   PanelNode,
   PreflightDocument,
   PreflightNode,

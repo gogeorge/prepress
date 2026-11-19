@@ -110,19 +110,28 @@ export interface BarcodeNode extends NodeBase {
   quietZones: { left: Rect; right: Rect };
 }
 
+export interface LineNode extends NodeBase {
+  kind: "line";
+  orientation: "horizontal" | "vertical";
+  /** Line thickness, in mm. */
+  strokeWidthMm: number;
+}
+
 /** Node type for consumer-defined components checked by custom rules. */
 export interface CustomNode extends NodeBase {
   kind: `custom:${string}`;
   data?: Record<string, unknown>;
 }
 
-export type PreflightNode = PanelNode | TextNode | BarcodeNode | CustomNode;
+export type PreflightNode = PanelNode | TextNode | BarcodeNode | LineNode | CustomNode;
 
 /** Everything a rule can inspect. Plain data: rules never touch the DOM. */
 export interface PreflightDocument {
   artboard: ArtboardSpec;
   inks: InkMap;
   maxInks?: number;
+  /** Total ink limit (C+M+Y+K) in percent, from the InkProvider. */
+  maxTotalInk?: number;
   nodes: PreflightNode[];
 }
 

@@ -99,6 +99,22 @@ export function resolveInk(name: string, inks: InkMap): Ink | undefined {
   return inks[name];
 }
 
+const PLATE_NAMES = ["C", "M", "Y", "K"] as const;
+
+/** Sum of an ink's CMYK channels, in percent (total area coverage of a solid). */
+export function totalInk(ink: Ink): number {
+  return ink.cmyk.reduce((a, b) => a + b, 0);
+}
+
+/**
+ * Process plates that carry a significant share of an ink (at least
+ * `threshold` percent), e.g. ["M", "Y"] for a red. Misregistration between
+ * these plates is what blurs small text and fine lines.
+ */
+export function inkPlates(ink: Ink, threshold = 10): string[] {
+  return PLATE_NAMES.filter((_, i) => ink.cmyk[i]! >= threshold);
+}
+
 /** Returns a list of problems with an ink map (empty when valid). */
 export function validateInks(inks: InkMap): string[] {
   const problems: string[] = [];

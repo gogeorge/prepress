@@ -55,6 +55,7 @@ export const PanelContext = createContext<PanelContextValue | null>(null);
 export interface InkContextValue {
   inks: InkMap;
   maxInks?: number;
+  maxTotalInk?: number;
   defaultInk: string;
   /** Screen colour for an ink name; magenta for undeclared inks so they stand out. */
   preview(name: string): string;
