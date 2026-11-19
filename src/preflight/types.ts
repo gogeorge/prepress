@@ -108,21 +108,32 @@ export interface TextNode extends NodeBase {
   locale?: string;
 }
 
+export type BarcodeSymbology = "ean13" | "ean8" | "upca" | "qr" | "datamatrix";
+
 export interface BarcodeNode extends NodeBase {
   kind: "barcode";
-  symbology: "ean13";
+  symbology: BarcodeSymbology;
+  /** The value as given to the component (for GS1 symbols, the element string). */
   value: string;
+  /**
+   * Linear symbols: effective magnification (1 = 0.330 mm X). 2D symbols:
+   * rendered scale relative to the requested module size.
+   */
   magnification: number;
-  /** Narrowest module width, in mm. */
+  /** Narrowest module width (linear) or module size (2D), in mm. */
   xDimensionMm: number;
-  /** Height of the data bars as printed, in mm. */
-  barHeightMm?: number;
-  /** Full (untruncated) bar height for the measured X-dimension, in mm. */
-  fullBarHeightMm?: number;
-  /** Bars only, in mm. */
+  /** Bars (linear) or the symbol without its quiet zone (2D), in mm. */
   barsRect: Rect;
-  /** Quiet zones as reserved by the component (full required width), in mm. */
-  quietZones: { left: Rect; right: Rect };
+  /** Quiet zones as reserved by the component (full required width), in mm. 2D symbols have all four sides. */
+  quietZones: { left: Rect; right: Rect; top?: Rect; bottom?: Rect };
+  /** Height of the data bars as printed, in mm (linear only). */
+  barHeightMm?: number;
+  /** Full (untruncated) bar height for the measured X-dimension, in mm (linear only). */
+  fullBarHeightMm?: number;
+  /** The value is a GS1 element string, encoded with FNC1. */
+  gs1?: boolean;
+  /** Why the value could not be encoded, if it could not. */
+  encodeError?: string;
 }
 
 export interface LineNode extends NodeBase {

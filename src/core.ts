@@ -42,6 +42,14 @@ export {
   validateEan13,
 } from "./barcode/ean13.js";
 export type { Ean13Bar, Ean13Encoding, Ean13Geometry, Ean13Validation } from "./barcode/ean13.js";
+export { encodeLinear, LINEAR_SPECS, linearGeometry, linearHri, validateLinear } from "./barcode/linear.js";
+export type { HriDigit, LinearEncoding, LinearGeometry, LinearSpec, LinearSymbology, LinearValidation } from "./barcode/linear.js";
+export { gs1CheckDigit, gs1DataString, gs1DigitalLink, isPredefinedLength, parseGs1 } from "./barcode/gs1.js";
+export type { DigitalLinkOptions, Gs1Element, Gs1Parse } from "./barcode/gs1.js";
+export { encodeQr } from "./barcode/qr.js";
+export type { MatrixSymbol, QrCode, QrErrorCorrection, QrOptions } from "./barcode/qr.js";
+export { dataMatrixCodewords, encodeDataMatrix, RECTANGULAR_SIZES, SQUARE_SIZES } from "./barcode/datamatrix.js";
+export type { DataMatrix, DataMatrixOptions } from "./barcode/datamatrix.js";
 export { estimateContrast, PAPER_REFLECTANCE, redReflectance } from "./barcode/contrast.js";
 export type { ContrastEstimate } from "./barcode/contrast.js";
 
@@ -60,6 +68,7 @@ export {
   lineWidthRule,
   minXHeightMm,
   missingContentRule,
+  moduleSizeRule,
   overflowRule,
   quietZoneRule,
   REGISTRATION_LINE_MM,
@@ -71,12 +80,13 @@ export {
   xDimensionRule,
   xHeightRule,
 } from "./preflight/rules/index.js";
-export type { LineWidthOptions } from "./preflight/rules/index.js";
+export type { LineWidthOptions, ModuleSizeOptions } from "./preflight/rules/index.js";
 export { createPreflightStore, defaultPreflightStore } from "./preflight/store.js";
 export type { PreflightStore } from "./preflight/store.js";
 export type {
   ArtboardSpec,
   BarcodeNode,
+  BarcodeSymbology,
   CustomNode,
   DielineNode,
   Issue,
