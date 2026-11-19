@@ -140,11 +140,15 @@ export interface Ean13Geometry {
   hriBaseline: number;
 }
 
-/** Physical dimensions of an EAN-13 symbol at a given magnification (1 = 100%). */
-export function ean13Geometry(magnification = 1): Ean13Geometry {
+/**
+ * Physical dimensions of an EAN-13 symbol at a given magnification (1 = 100%).
+ * `barHeightMm` overrides the data bar height; less than the full height for
+ * the magnification truncates the symbol.
+ */
+export function ean13Geometry(magnification = 1, barHeightMm?: number): Ean13Geometry {
   const x = EAN13_X_NOMINAL_MM * magnification;
-  const barHeight = EAN13_BAR_HEIGHT_MM * magnification;
-  const totalHeight = EAN13_TOTAL_HEIGHT_MM * magnification;
+  const barHeight = barHeightMm ?? EAN13_BAR_HEIGHT_MM * magnification;
+  const totalHeight = barHeight + (EAN13_TOTAL_HEIGHT_MM - EAN13_BAR_HEIGHT_MM) * magnification;
   return {
     x,
     quietLeft: EAN13_QUIET_LEFT * x,

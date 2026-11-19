@@ -39,14 +39,18 @@ export {
   validateEan13,
 } from "./barcode/ean13.js";
 export type { Ean13Bar, Ean13Encoding, Ean13Geometry, Ean13Validation } from "./barcode/ean13.js";
+export { estimateContrast, PAPER_REFLECTANCE, redReflectance } from "./barcode/contrast.js";
+export type { ContrastEstimate } from "./barcode/contrast.js";
 
 export { atLeast, defineRule, PreflightError, runPreflight } from "./preflight/engine.js";
 export { bottom, EPSILON_MM, inset, intersect, overhang, rect, right, trimRect, union } from "./preflight/geometry.js";
 export {
   BLEED_SLIVER_MM,
   backgroundInkAt,
+  barHeightRule,
   bleedRule,
   checkDigitRule,
+  contrastRule,
   DEFAULT_MAX_TOTAL_INK,
   defaultRules,
   inkLimitRule,

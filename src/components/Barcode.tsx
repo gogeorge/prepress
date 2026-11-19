@@ -1,10 +1,10 @@
 "use client";
 
 import { useContext, useMemo, useRef, type CSSProperties } from "react";
-import { ean13Geometry, ean13HriPositions, encodeEan13, type Ean13Encoding } from "../barcode/ean13.js";
+import { EAN13_BAR_HEIGHT_MM, ean13Geometry, ean13HriPositions, encodeEan13, type Ean13Encoding } from "../barcode/ean13.js";
 import type { BarcodeNode, Rect } from "../preflight/types.js";
 import type { Primitive } from "../export/types.js";
-import { PanelContext, useArtboardNode } from "./context.js";
+import { ArtboardContext, PanelContext, useArtboardNode } from "./context.js";
 import { nodeId } from "./textNode.js";
 import { useInks } from "./useInks.js";
 
@@ -15,6 +15,12 @@ export interface BarcodeProps {
   value: string;
   /** Size relative to nominal (1 = 100% = 0.330 mm X-dimension). GS1 allows 0.8–2.0. Default 1. */
   magnification?: number;
+  /**
+   * Height of the data bars, in the Artboard's unit. Default: the full height
+   * for the magnification (22.85 mm at 100%). Anything less truncates the
+   * symbol, which `gs1.barHeight` reports.
+   */
+  barHeight?: number;
   /** Ink for bars and digits. Default: the InkProvider's default ink. */
   ink?: string;
   /** Print the human-readable digits. Default true. */
@@ -38,23 +44,31 @@ function tryEncode(value: string): Ean13Encoding | null {
 }
 
 /** EAN-13 barcode rendered as SVG, with quiet zones reserved on both sides. */
-export function Barcode({ type, value, magnification = 1, ink, showDigits = true, digitFont = DIGIT_FONT, name, className, style }: BarcodeProps) {
+export function Barcode({ type, value, magnification = 1, barHeight, ink, showDigits = true, digitFont = DIGIT_FONT, name, className, style }: BarcodeProps) {
   const inks = useInks();
+  const artboard = useContext(ArtboardContext);
   const panel = useContext(PanelContext);
   const ref = useRef<SVGSVGElement>(null);
   const inkName = ink ?? inks.defaultInk;
   const color = inks.preview(inkName);
-  const g = useMemo(() => ean13Geometry(magnification), [magnification]);
+  const barHeightMm = barHeight === undefined ? undefined : artboard ? artboard.toMm(barHeight) : barHeight;
+  const g = useMemo(() => ean13Geometry(magnification, barHeightMm), [magnification, barHeightMm]);
   const enc = useMemo(() => tryEncode(value), [value]);
   const hri = useMemo(() => ean13HriPositions(g), [g]);
 
-  /** Symbol placement in mm, measured from the rendered SVG (so CSS scaling is taken into account). */
+  const height = showDigits ? g.totalHeight : g.guardHeight;
+
+  /**
+   * Symbol placement in mm, measured from the rendered SVG, so CSS scaling is
+   * taken into account: `s` scales horizontally, `sy` vertically.
+   */
   const place = (toMm: (r: DOMRect) => Rect) => {
     const el = ref.current;
     if (!el) return null;
     const r = toMm(el.getBoundingClientRect());
     const s = r.width / g.totalWidth;
-    return { ox: r.x, oy: r.y, s };
+    const sy = r.height > 0 ? r.height / height : s;
+    return { ox: r.x, oy: r.y, s, sy };
   };
 
   useArtboardNode({
@@ -63,12 +77,12 @@ export function Barcode({ type, value, magnification = 1, ink, showDigits = true
     measure: (env) => {
       const p = place(env.toMm);
       if (!p) return null;
-      const { ox, oy, s } = p;
+      const { ox, oy, s, sy } = p;
       const x = g.x * s;
-      const guardH = g.guardHeight * s;
+      const guardH = g.guardHeight * sy;
       const barsRect = { x: ox + g.quietLeft * s, y: oy, width: g.barsWidth * s, height: guardH };
       const firstDigitLeft = showDigits ? ox + (hri[0]! - 0.35 * g.hriFontSize) * s : barsRect.x;
-      const bottom = showDigits ? oy + g.totalHeight * s : oy + guardH;
+      const bottom = showDigits ? oy + g.totalHeight * sy : oy + guardH;
       const node: Omit<BarcodeNode, "id"> = {
         kind: "barcode",
         component: "Barcode",
@@ -76,6 +90,8 @@ export function Barcode({ type, value, magnification = 1, ink, showDigits = true
         value,
         magnification: magnification * s,
         xDimensionMm: x,
+        barHeightMm: g.barHeight * sy,
+        fullBarHeightMm: EAN13_BAR_HEIGHT_MM * magnification * s,
         bbox: { x: firstDigitLeft, y: oy, width: barsRect.x + barsRect.width - firstDigitLeft, height: bottom - oy },
         barsRect,
         quietZones: {
@@ -90,13 +106,13 @@ export function Barcode({ type, value, magnification = 1, ink, showDigits = true
     paint: (env) => {
       const p = place(env.toMm);
       if (!p || !enc) return [];
-      const { ox, oy, s } = p;
+      const { ox, oy, s, sy } = p;
       const out: Primitive[] = enc.bars.map((b) => ({
         kind: "rect",
         x: ox + (g.quietLeft + b.x * g.x) * s,
         y: oy,
         width: b.width * g.x * s,
-        height: (b.guard ? g.guardHeight : g.barHeight) * s,
+        height: (b.guard ? g.guardHeight : g.barHeight) * sy,
         fill: inkName,
       }));
       if (showDigits) {
@@ -105,7 +121,7 @@ export function Barcode({ type, value, magnification = 1, ink, showDigits = true
             kind: "text",
             text: d,
             x: ox + hri[i]! * s,
-            baseline: oy + g.hriBaseline * s,
+            baseline: oy + g.hriBaseline * sy,
             fontSize: g.hriFontSize * s,
             font: { family: digitFont, weight: 400, italic: false },
             fill: inkName,
@@ -117,7 +133,6 @@ export function Barcode({ type, value, magnification = 1, ink, showDigits = true
     },
   });
 
-  const height = showDigits ? g.totalHeight : g.guardHeight;
   return (
     <svg
       ref={ref}

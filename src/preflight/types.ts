@@ -104,6 +104,10 @@ export interface BarcodeNode extends NodeBase {
   magnification: number;
   /** Narrowest module width, in mm. */
   xDimensionMm: number;
+  /** Height of the data bars as printed, in mm. */
+  barHeightMm?: number;
+  /** Full (untruncated) bar height for the measured X-dimension, in mm. */
+  fullBarHeightMm?: number;
   /** Bars only, in mm. */
   barsRect: Rect;
   /** Quiet zones as reserved by the component (full required width), in mm. */

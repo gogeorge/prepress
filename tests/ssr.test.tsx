@@ -77,6 +77,15 @@ describe("server rendering", () => {
     expect(html).toContain("height:12.7mm");
   });
 
+  it("renders a truncated barcode in the artboard's unit", () => {
+    const html = renderToString(
+      <Artboard trim={[40, 30]}>
+        <Barcode type="ean13" value="4006381333931" barHeight={11} showDigits={false} />
+      </Artboard>,
+    );
+    expect(html).toContain('height="12.65mm"'); // 11 mm bars + 5X guard extension
+  });
+
   it("uppercases highlights per locale", () => {
     const html = renderToString(
       <DeclarationList items={[{ name: "Nuts", highlight: true }]} locale="en" highlightStyle="uppercase" heading={false} />,
