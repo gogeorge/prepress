@@ -9,6 +9,7 @@ import type { ArtboardSpec } from "../preflight/types.js";
 import { MM_PER_INCH, PT_PER_INCH } from "../units/index.js";
 import type { ColoredPrimitive, DeviceColor } from "./color.js";
 import type { ResolvedMarks } from "./marks.js";
+import { PdfxError, pdfxXmp, stableUuid, type ResolvedOutputIntent } from "./pdfx.js";
 import type { FontRef, PathSegment } from "./types.js";
 
 const K = PT_PER_INCH / MM_PER_INCH;
@@ -36,6 +37,8 @@ export interface WriteInput {
   fonts?: LoadedFont[];
   /** Illustrator-friendly output (DECISIONS.md §11): no outer clip, unscaled text, marks in their own group, real font names. */
   editable?: boolean;
+  /** Write a PDF/X-4 file for this printing condition. */
+  pdfx?: { outputIntent: ResolvedOutputIntent };
 }
 
 /** Text runs whose natural width differs from the measured width by more than this fraction get a warning in editable mode. */
@@ -275,6 +278,8 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     if (!names) fontsUsed.set(family, (names = new Set()));
     return names;
   };
+  /** Standard fonts used (never embedded), which PDF/X does not allow. */
+  const unembedded = new Set<string>();
   const fontFor = (f: FontRef): Promise<PDFFont> => {
     let custom = matchFont(candidates, f.family, f.weight, f.italic);
     if (custom && isWoff2(custom.bytes)) {
@@ -318,6 +323,7 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
           );
         }
         if (editable) usedFonts(std.split("-")[0]!).add(std);
+        unembedded.add(std);
         return doc.embedFont(std);
       })();
       fontCache.set(key, p);
@@ -485,7 +491,12 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     }
   }
 
-  doc.setTitle(input.title ?? input.pages[0]!.spec.id);
+  if (input.pdfx && unembedded.size) {
+    throw new PdfxError([`fonts ${[...unembedded].join(", ")} are not embedded; register the font files with registerFont() or pass them in options.fonts`]);
+  }
+
+  const title = input.title ?? input.pages[0]!.spec.id;
+  doc.setTitle(title);
   doc.setProducer("@crasi/prepress");
   doc.setCreator("@crasi/prepress");
   const now = new Date();
@@ -498,7 +509,43 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
   for (const a of input.attachments ?? []) {
     await doc.attach(a.data, a.name, { mimeType: a.mimeType, description: a.description, creationDate: now, modificationDate: now });
   }
+  if (input.pdfx) {
+    const { PDFHexString, PDFArray } = lib;
+    const intent = input.pdfx.outputIntent;
+    const profile = doc.context.register(doc.context.flateStream(intent.profile, { N: 4 }));
+    const outputIntent = doc.context.obj({
+      Type: "OutputIntent",
+      S: "GTS_PDFX",
+      OutputConditionIdentifier: PDFString.of(intent.identifier),
+      OutputCondition: PDFString.of(intent.condition ?? intent.identifier),
+      RegistryName: PDFString.of(intent.registry ?? "http://www.color.org"),
+      Info: PDFString.of(intent.info ?? intent.condition ?? intent.identifier),
+      DestOutputProfile: profile,
+    });
+    doc.catalog.set(PDFName.of("OutputIntents"), doc.context.obj([outputIntent]));
+    const documentId = stableUuid(`${title}|${now.toISOString()}|${input.pages.map((p) => p.spec.id).join(",")}`);
+    const xmp = pdfxXmp({ title, producer: "@crasi/prepress", date: now, documentId });
+    const metadata = doc.context.stream(new TextEncoder().encode(xmp), { Type: "Metadata", Subtype: "XML" });
+    doc.catalog.set(PDFName.of("Metadata"), doc.context.register(metadata));
+    const info = (doc as unknown as { getInfoDict(): { set(k: unknown, v: unknown): void } }).getInfoDict();
+    info.set(PDFName.of("Trapped"), PDFName.of("False"));
+    info.set(PDFName.of("GTS_PDFXVersion"), PDFString.of("PDF/X-4"));
+    const id = PDFHexString.of(documentId.replace(/-/g, ""));
+    const ids = PDFArray.withContext(doc.context);
+    ids.push(id);
+    ids.push(id);
+    doc.context.trailerInfo.ID = ids;
+  }
   // pdf-lib otherwise yields with setTimeout every 50 objects; background tabs
   // throttle timers to as little as once a minute, which stalls the export.
-  return doc.save({ objectsPerTick: Infinity });
+  const bytes = await doc.save({ objectsPerTick: Infinity });
+  if (input.pdfx) {
+    // PDF/X-4 is based on PDF 1.6. pdf-lib always writes a 1.7 header and uses
+    // nothing newer than 1.5 (object and cross-reference streams); the two
+    // headers have the same length, so no offset changes.
+    const header = new TextEncoder().encode("%PDF-1.6");
+    if (String.fromCharCode(...bytes.subarray(0, 8)) !== "%PDF-1.7") throw new Error("Unexpected PDF header from pdf-lib");
+    bytes.set(header, 0);
+  }
+  return bytes;
 }

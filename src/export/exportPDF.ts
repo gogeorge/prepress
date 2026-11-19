@@ -11,6 +11,7 @@ import { registerFont, type FontSource, type LoadedFont } from "../measure/fonts
 import { applyColorPass, arrangeLayers, cmykColorPass, createCmykColorPass, primitiveInk, rgbColorPass, type ColorPass } from "./color.js";
 import { buildMarks, resolveMarks, type MarksOptions } from "./marks.js";
 import type { Primitive } from "./types.js";
+import { PdfxError, resolveOutputIntent, type PdfxOptions } from "./pdfx.js";
 import { writePdf, type PageInput, type WriteInput } from "./writer.js";
 
 /** What `exportPDF` needs from an Artboard: its ref handle satisfies this. */
@@ -44,6 +45,13 @@ export interface WritePDFOptions {
    * lines can be slightly longer or shorter than on screen. Default false.
    */
   editable?: boolean;
+  /**
+   * Write a PDF/X-4 file for a characterised printing condition. Requires
+   * CMYK output (the default when this is set), every font embedded and no
+   * raw RGB colours; otherwise the export rejects with a `PdfxError`. The
+   * ink map is kept in the Info dictionary but not attached as a file.
+   */
+  pdfx?: PdfxOptions;
 }
 
 export interface ExportPDFOptions extends WritePDFOptions {
@@ -84,9 +92,11 @@ export async function writePDF(input: WritePDFPage | readonly WritePDFPage[], op
   const inputs: readonly WritePDFPage[] = Array.isArray(input) ? input : [input as WritePDFPage];
   if (!inputs.length) throw new Error("writePDF: nothing to export");
   const warnings: string[] = [];
+  const colorMode = options.colorMode ?? (options.pdfx ? "cmyk" : "rgb");
+  if (options.pdfx && colorMode !== "cmyk" && !options.colorPass) throw new PdfxError([`colorMode "${colorMode}" writes RGB; PDF/X-4 output needs colorMode "cmyk"`]);
   const pass =
     options.colorPass ??
-    (options.colorMode === "cmyk" ? (options.spotsAsProcess ? createCmykColorPass({ spots: "process" }) : cmykColorPass) : rgbColorPass);
+    (colorMode === "cmyk" ? (options.spotsAsProcess ? createCmykColorPass({ spots: "process" }) : cmykColorPass) : rgbColorPass);
 
   const used: Record<string, Ink> = {};
   let technicalWarned = false;
@@ -110,6 +120,10 @@ export async function writePDF(input: WritePDFPage | readonly WritePDFPage[], op
     }
     return { spec, marks, artwork, markPrimitives };
   });
+  if (options.pdfx) {
+    const rgb = new Set(pages.flatMap((p) => [...p.artwork, ...p.markPrimitives]).filter((p) => p.color.space === "rgb").map(primitiveInk));
+    if (rgb.size) throw new PdfxError([`colours ${[...rgb].map((c) => `"${c}"`).join(", ")} are written as RGB; use declared inks`]);
+  }
 
   // Write
   const fonts: LoadedFont[] = options.fonts ? await Promise.all(options.fonts.map(registerFont)) : [];
@@ -118,10 +132,12 @@ export async function writePDF(input: WritePDFPage | readonly WritePDFPage[], op
     pages,
     fonts,
     info: { PrepressInks: JSON.stringify(used), PrepressColorMode: pass.name },
-    attachments: [
-      { name: "prepress-inks.json", data: new TextEncoder().encode(inkJson), mimeType: "application/json", description: "Ink to CMYK map" },
-    ],
+    // PDF/X-4 does not allow embedded files; the ink map stays in the Info dictionary.
+    attachments: options.pdfx
+      ? []
+      : [{ name: "prepress-inks.json", data: new TextEncoder().encode(inkJson), mimeType: "application/json", description: "Ink to CMYK map" }],
   };
+  if (options.pdfx) writeInput.pdfx = { outputIntent: await resolveOutputIntent(options.pdfx.outputIntent) };
   if (options.title !== undefined) writeInput.title = options.title;
   if (options.editable) writeInput.editable = true;
   const bytes = await writePdf(writeInput, warnings);
