@@ -6,6 +6,8 @@ export type Locale = (typeof locales)[number];
 export const inks = {
   black: { cmyk: [0, 0, 0, 100], preview: "#000000" },
   brand: { cmyk: [0, 90, 80, 5], preview: "#d42a2a" },
+  // Cutting die: its own separation, overprinting, not counted as a printing ink.
+  dieline: { type: "spot", separation: "CutContour", cmyk: [0, 100, 0, 0], preview: "#ff00ff", technical: true, overprint: true },
 } as const;
 
 const ingredients: DeclarationItem[] = [

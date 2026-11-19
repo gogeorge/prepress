@@ -20,7 +20,20 @@ describe("eu1169.fieldOfVision", () => {
     );
     expect(issues).toHaveLength(1);
     expect(issues[0]!.node).toBe("back/qty");
-    expect(issues[0]!.message).toContain('face "back"');
+    expect(issues[0]!.message).toContain('is on face "back", not with "name" on face "front"');
+  });
+
+  it("is satisfied by one face carrying every role, even when the name repeats elsewhere", () => {
+    const issues = fieldOfVisionRule.check(
+      doc([
+        front,
+        back,
+        text({ id: "front/name", panel: "front", role: "name" }),
+        text({ id: "front/qty", panel: "front", role: "netQuantity" }),
+        text({ id: "back/name", panel: "back", role: "name" }),
+      ]),
+    );
+    expect(issues).toEqual([]);
   });
 
   it("ignores labels with only one of the roles", () => {

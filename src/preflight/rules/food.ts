@@ -18,22 +18,28 @@ export const fieldOfVisionRule: PreflightRule = {
     "The name of the food, the net quantity and (for drinks over 1.2% vol) the alcohol strength must be in the same field of vision (EU 1169/2011, Art. 13(5)). Group panels seen together with the Panel `face` prop.",
   check(doc) {
     const found = texts(doc).filter((t) => t.role !== undefined && (SAME_FIELD_ROLES as readonly string[]).includes(t.role));
-    const roles = new Set(found.map((t) => t.role));
-    if (roles.size < 2) return [];
-    const nameFace = found.find((t) => t.role === "name");
-    const reference = nameFace ? faceOf(doc, nameFace) : faceOf(doc, found[0]!);
-    const out: RuleFinding[] = [];
+    const roles = [...new Set(found.map((t) => t.role!))];
+    if (roles.length < 2) return [];
+    // Roles present on each face. The same text may appear on several faces;
+    // one face that carries all of them is enough.
+    const faces = new Map<string, Set<string>>();
     for (const t of found) {
-      const face = faceOf(doc, t);
-      if (face === reference) continue;
-      out.push({
-        level: "error",
+      const f = faceOf(doc, t);
+      if (!faces.has(f)) faces.set(f, new Set());
+      faces.get(f)!.add(t.role!);
+    }
+    if ([...faces.values()].some((r) => r.size === roles.length)) return [];
+    // Report against the face with the most roles (preferring the one with the name).
+    const [bestFace, bestRoles] = [...faces].sort((x, y) => y[1].size - x[1].size || Number(y[1].has("name")) - Number(x[1].has("name")))[0]!;
+    const missing = roles.filter((r) => !bestRoles.has(r));
+    return found
+      .filter((t) => missing.includes(t.role!))
+      .map((t) => ({
+        level: "error" as const,
         node: t.id,
         bbox: t.bbox,
-        message: `"${t.role}" is on face "${face}" but the ${nameFace ? "name of the food" : `"${found[0]!.role}"`} is on face "${reference}"; the name, net quantity and alcohol strength must be in the same field of vision. If these panels are seen together, give them the same Panel face.`,
-      });
-    }
-    return out;
+        message: `"${t.role}" is on face "${faceOf(doc, t)}", not with ${[...bestRoles].map((r) => `"${r}"`).join(", ")} on face "${bestFace}"; the name, net quantity and alcohol strength must be in the same field of vision. If these panels are seen together, give them the same Panel face.`,
+      }));
   },
 };
 
