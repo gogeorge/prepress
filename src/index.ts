@@ -23,3 +23,6 @@ export { usePreflight } from "./preflight/usePreflight.js";
 export type { PreflightResult, UsePreflightOptions } from "./preflight/usePreflight.js";
 
 export { downloadPDF, exportPDF } from "./export/exportPDF.js";
+
+export { enableAutomation, mountedArtboards } from "./automation/browser.js";
+export type { AutomationApi, AutomationExport } from "./automation/browser.js";

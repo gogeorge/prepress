@@ -30,6 +30,7 @@ import {
   type NodeRegistration,
 } from "./context.js";
 import { useInks } from "./useInks.js";
+import { registerArtboard } from "../automation/browser.js";
 
 export type ArtboardUnit = Exclude<Unit, "px">;
 
@@ -267,8 +268,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     [],
   );
 
-  useImperativeHandle(
-    ref,
+  const handle = useMemo(
     (): ArtboardHandle => ({
       get id() {
         return latest.current.spec.id;
@@ -305,6 +305,8 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     }),
     [env, measureNow, ordered],
   );
+  useImperativeHandle(ref, () => handle, [handle]);
+  useEffect(() => registerArtboard(handle), [handle]);
 
   const sheetW = W + 2 * B;
   const sheetH = H + 2 * B;
