@@ -117,7 +117,7 @@ export type { MarksOptions, ResolvedMarks } from "./export/marks.js";
 export { applyColorPass, arrangeLayers, cmykColorPass, createCmykColorPass, primitiveInk, rgbColorPass } from "./export/color.js";
 export type { CmykColorPassOptions, ColoredPrimitive, ColorPass, DeviceColor } from "./export/color.js";
 export { writePDF } from "./export/exportPDF.js";
-export type { ExportPDFOptions, ExportResult, ExportSource, WritePDFOptions } from "./export/exportPDF.js";
+export type { ExportPDFOptions, ExportResult, ExportSource, WritePDFOptions, WritePDFPage } from "./export/exportPDF.js";
 export type { CirclePrimitive, FontRef, LinePrimitive, PathPrimitive, PathSegment, Primitive, RectPrimitive, TextPrimitive } from "./export/types.js";
 
 export { IDENTITY, multiply, parsePathData, parseTransform, segmentsBounds, svgToSegments, transformSegments, viewBoxMatrix } from "./svg/geometry.js";

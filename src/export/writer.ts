@@ -14,13 +14,19 @@ import type { FontRef, PathSegment } from "./types.js";
 const K = PT_PER_INCH / MM_PER_INCH;
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"]);
 
-export interface WriteInput {
+export interface PageInput {
   spec: ArtboardSpec;
   marks: ResolvedMarks;
   /** Artwork, clipped to the bleed box. */
   artwork: ColoredPrimitive[];
   /** Printer's marks, drawn outside the clip. */
   markPrimitives: ColoredPrimitive[];
+}
+
+export interface WriteInput {
+  /** One page per artboard, in order. */
+  pages: PageInput[];
+  /** Document title. Default: the first page's artboard id. */
   title?: string;
   /** Files to attach to the PDF (e.g. the ink map). */
   attachments?: Array<{ name: string; data: Uint8Array; mimeType: string; description: string }>;
@@ -166,20 +172,30 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
   const lib = await import("pdf-lib");
   const { PDFDocument, rgb, cmyk, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle, clip, endPath, PDFName, PDFString } = lib;
   const { beginText, endText, setFillingColor, setFontAndSize, setTextMatrix, showText } = lib;
-  const { spec, marks } = input;
   const editable = input.editable === true;
-  const [w, h] = spec.trim;
-  const M = marks.margin;
-  const pageW = (w + 2 * M) * K;
-  const pageH = (h + 2 * M) * K;
+  if (!input.pages.length) throw new Error("writePdf: no pages");
+
+  // The page being drawn. Everything below that refers to these reads the current page.
+  let spec!: ArtboardSpec, marks!: ResolvedMarks;
+  let w = 0, h = 0, M = 0, pageW = 0, pageH = 0;
+  let page!: PDFPage;
   const X = (mm: number) => (mm + M) * K;
   const Y = (mm: number) => pageH - (mm + M) * K;
 
   const doc = await PDFDocument.create();
-  const page: PDFPage = doc.addPage([pageW, pageH]);
-  page.setMediaBox(0, 0, pageW, pageH);
-  page.setBleedBox(X(-spec.bleed), Y(h + spec.bleed), (w + 2 * spec.bleed) * K, (h + 2 * spec.bleed) * K);
-  page.setTrimBox(X(0), Y(h), w * K, h * K);
+  const addPage = (pg: PageInput) => {
+    spec = pg.spec;
+    marks = pg.marks;
+    [w, h] = spec.trim;
+    M = marks.margin;
+    pageW = (w + 2 * M) * K;
+    pageH = (h + 2 * M) * K;
+    page = doc.addPage([pageW, pageH]);
+    page.setMediaBox(0, 0, pageW, pageH);
+    page.setBleedBox(X(-spec.bleed), Y(h + spec.bleed), (w + 2 * spec.bleed) * K, (h + 2 * spec.bleed) * K);
+    page.setTrimBox(X(0), Y(h), w * K, h * K);
+  };
+  addPage(input.pages[0]!);
 
   const toColor = (c: DeviceColor): Color => {
     if (c.space === "rgb") return rgb(c.r, c.g, c.b);
@@ -245,7 +261,7 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     if (!res) page.node.set(PDFName.of("Resources"), (res = doc.context.obj({})));
     return res;
   };
-  const pagePaint = paintFor(pageResources);
+  let pagePaint = paintFor(pageResources);
 
   // Fonts: registered font files are embedded; anything else maps to a standard font.
   const candidates = [...loadedFonts(), ...(input.fonts ?? [])];
@@ -309,7 +325,7 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     return p;
   };
 
-  const fontKeys = new Map<PDFFont, PDFName>();
+  let fontKeys = new Map<PDFFont, PDFName>();
   const fontKey = (font: PDFFont) => {
     let key = fontKeys.get(font);
     if (!key) fontKeys.set(font, (key = page.node.newFontDictionary(font.name, font.ref)));
@@ -419,21 +435,43 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     }
   };
 
-  if (editable) {
-    // No outer clip: Illustrator turns it into a clip group around everything,
-    // and the TrimBox and BleedBox already record the page geometry.
-    await draw(input.artwork);
-    // Illustrator flattens optional content (layers) and ignores q/Q, but opens a
-    // Form XObject as a group, so the marks become one group that can be deleted.
-    if (input.markPrimitives.length) {
-      let formResources: PDFDict | undefined;
-      const formPaint = paintFor(() => (formResources ??= doc.context.obj({})));
-      const ops = input.markPrimitives.flatMap((p) => shapeOperators(lib, p, X, Y, toColor, formPaint));
-      const form = doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, pageW, pageH] });
-      if (formResources) form.set(PDFName.of("Resources"), formResources);
-      const ref = doc.context.register(lib.PDFContentStream.of(form, ops));
-      page.pushOperators(lib.drawObject(page.node.newXObject("Marks", ref)));
+  for (let i = 0; i < input.pages.length; i++) {
+    const pg = input.pages[i]!;
+    if (i > 0) {
+      addPage(pg);
+      pagePaint = paintFor(pageResources);
+      fontKeys = new Map();
+      prevRun = undefined;
     }
+    if (editable) {
+      // No outer clip: Illustrator turns it into a clip group around everything,
+      // and the TrimBox and BleedBox already record the page geometry.
+      await draw(pg.artwork);
+      // Illustrator flattens optional content (layers) and ignores q/Q, but opens a
+      // Form XObject as a group, so the marks become one group that can be deleted.
+      if (pg.markPrimitives.length) {
+        let formResources: PDFDict | undefined;
+        const formPaint = paintFor(() => (formResources ??= doc.context.obj({})));
+        const ops = pg.markPrimitives.flatMap((p) => shapeOperators(lib, p, X, Y, toColor, formPaint));
+        const form = doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, pageW, pageH] });
+        if (formResources) form.set(PDFName.of("Resources"), formResources);
+        const ref = doc.context.register(lib.PDFContentStream.of(form, ops));
+        page.pushOperators(lib.drawObject(page.node.newXObject("Marks", ref)));
+      }
+    } else {
+      // Artwork, clipped to the bleed box.
+      page.pushOperators(
+        pushGraphicsState(),
+        rectangle(X(-spec.bleed), Y(h + spec.bleed), (w + 2 * spec.bleed) * K, (h + 2 * spec.bleed) * K),
+        clip(),
+        endPath(),
+      );
+      await draw(pg.artwork);
+      page.pushOperators(popGraphicsState());
+      await draw(pg.markPrimitives);
+    }
+  }
+  if (editable) {
     if (widthMismatches.length) {
       const shown = widthMismatches.slice(0, 5).join(", ");
       const more = widthMismatches.length > 5 ? ` and ${widthMismatches.length - 5} more` : "";
@@ -445,20 +483,9 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
       const list = [...fontsUsed].map(([family, names]) => `${family} (${[...names].join(", ")})`).join("; ");
       warnings.push(`Fonts used: ${list}. Text stays editable in Illustrator only where these fonts are installed.`);
     }
-  } else {
-    // Artwork, clipped to the bleed box.
-    page.pushOperators(
-      pushGraphicsState(),
-      rectangle(X(-spec.bleed), Y(h + spec.bleed), (w + 2 * spec.bleed) * K, (h + 2 * spec.bleed) * K),
-      clip(),
-      endPath(),
-    );
-    await draw(input.artwork);
-    page.pushOperators(popGraphicsState());
-    await draw(input.markPrimitives);
   }
 
-  doc.setTitle(input.title ?? spec.id);
+  doc.setTitle(input.title ?? input.pages[0]!.spec.id);
   doc.setProducer("@crasi/prepress");
   doc.setCreator("@crasi/prepress");
   const now = new Date();
