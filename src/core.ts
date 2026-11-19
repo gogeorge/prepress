@@ -64,23 +64,32 @@ export {
   contrastRule,
   DEFAULT_MAX_TOTAL_INK,
   defaultRules,
+  EU_PARTICULARS,
+  EU_SMALL_PACK_PARTICULARS,
+  euFoodRules,
+  fieldOfVisionRule,
   inkLimitRule,
   lineWidthRule,
+  minFigureHeightMm,
   minXHeightMm,
   missingContentRule,
   moduleSizeRule,
+  netQuantityHeightRule,
   overflowRule,
+  parseQuantity,
+  particularsRule,
   quietZoneRule,
   REGISTRATION_LINE_MM,
   REGISTRATION_TEXT_PT,
   registrationRule,
+  SAME_FIELD_ROLES,
   safeZoneRule,
   specialInksRule,
   totalInkRule,
   xDimensionRule,
   xHeightRule,
 } from "./preflight/rules/index.js";
-export type { LineWidthOptions, ModuleSizeOptions } from "./preflight/rules/index.js";
+export type { LineWidthOptions, ModuleSizeOptions, ParticularsOptions } from "./preflight/rules/index.js";
 export { createPreflightStore, defaultPreflightStore } from "./preflight/store.js";
 export type { PreflightStore } from "./preflight/store.js";
 export type {
@@ -97,6 +106,7 @@ export type {
   PreflightDocument,
   PreflightNode,
   PreflightRule,
+  QuantityUnit,
   Rect,
   RuleFinding,
   TextNode,
@@ -113,5 +123,5 @@ export type { CirclePrimitive, FontRef, LinePrimitive, PathPrimitive, PathSegmen
 export { IDENTITY, multiply, parsePathData, parseTransform, segmentsBounds, svgToSegments, transformSegments, viewBoxMatrix } from "./svg/geometry.js";
 export type { Matrix, SvgElementLike } from "./svg/geometry.js";
 
-export { registerFont, xHeightRatioOf } from "./measure/fonts.js";
+export { figureHeightRatioOf, registerFont, xHeightRatioOf } from "./measure/fonts.js";
 export type { FontSource, LoadedFont } from "./measure/fonts.js";

@@ -20,6 +20,8 @@ export interface LoadedFont {
   bytes: Uint8Array;
   /** x-height divided by the em size, read from the font file. */
   xHeightRatio: number;
+  /** Height of the figure "0" divided by the em size, read from the font file (0 when the font has no "0"). */
+  figureHeightRatio?: number;
 }
 
 interface Entry {
@@ -53,6 +55,12 @@ export function xHeightRatioOf(font: FontkitFont): number {
   return glyph.id === 0 ? 0 : glyph.bbox.maxY / font.unitsPerEm;
 }
 
+/** Height of the figure "0" (its glyph bounds) as a fraction of the em size; 0 when the font has no "0". */
+export function figureHeightRatioOf(font: FontkitFont): number {
+  const glyph = font.glyphForCodePoint(0x30);
+  return glyph.id === 0 ? 0 : glyph.bbox.maxY / font.unitsPerEm;
+}
+
 async function load(source: FontSource): Promise<LoadedFont> {
   let bytes: Uint8Array;
   if (typeof source.src === "string") {
@@ -64,7 +72,7 @@ async function load(source: FontSource): Promise<LoadedFont> {
   }
   const fontkit = await loadFontkit();
   const font = fontkit.create(bytes);
-  return { source, bytes, xHeightRatio: xHeightRatioOf(font) };
+  return { source, bytes, xHeightRatio: xHeightRatioOf(font), figureHeightRatio: figureHeightRatioOf(font) };
 }
 
 function notify() {

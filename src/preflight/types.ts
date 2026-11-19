@@ -75,6 +75,8 @@ export interface PanelNode extends NodeBase {
   background?: { ink: string; rect: Rect };
   /** Underprint (e.g. white ink on clear film), with its painted extent. */
   underprint?: { ink: string; rect: Rect };
+  /** Field of vision the panel belongs to (panels seen together from one viewpoint). Default: the panel name. */
+  face?: string;
 }
 
 /** A printing die line (Dieline with `print`). */
@@ -106,7 +108,15 @@ export interface TextNode extends NodeBase {
   /** Content items that have no translation for the requested locale. */
   missingTranslations?: string[];
   locale?: string;
+  /** The rendered text, lines joined with spaces. */
+  text?: string;
+  /** Smallest measured height of the figures (digits), in mm. Null when there are digits but no measurement; absent without digits. */
+  figureHeightMm?: number | null;
+  /** Declared nominal quantity, for net quantity checks. */
+  quantity?: { value: number; unit: QuantityUnit };
 }
+
+export type QuantityUnit = "g" | "kg" | "ml" | "cl" | "l";
 
 export type BarcodeSymbology = "ean13" | "ean8" | "upca" | "qr" | "datamatrix";
 

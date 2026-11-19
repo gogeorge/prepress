@@ -20,6 +20,7 @@ export interface TextNodeOptions {
   overflowMm?: number;
   missingTranslations?: string[];
   locale?: string;
+  quantity?: TextNode["quantity"];
 }
 
 function sameColor(a: string, b: string) {
@@ -74,6 +75,13 @@ export function measureTextNode(el: Element, env: MeasureEnv, o: TextNodeOptions
   if (o.overflowMm !== undefined) node.overflowMm = o.overflowMm;
   if (o.missingTranslations?.length) node.missingTranslations = o.missingTranslations;
   if (o.locale !== undefined) node.locale = o.locale;
+  if (o.quantity !== undefined) node.quantity = o.quantity;
+  if (runs.length) node.text = runs.map((r) => r.text).join(" ");
+  const figures = runs.filter((r) => /\d/.test(r.text));
+  if (figures.length) {
+    const heights = figures.map((r) => (r.metrics?.figureHeightRatio ? r.metrics.figureHeightRatio * r.fontSizeMm : null));
+    node.figureHeightMm = heights.includes(null) ? null : Math.min(...(heights as number[]));
+  }
   const { id: _id, ...rest } = node;
   return rest;
 }

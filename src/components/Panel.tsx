@@ -26,6 +26,12 @@ export interface PanelProps {
   underprint?: string;
   /** Shrink the underprint by this much on every side so it hides under the artwork, in the Artboard's unit. Default 0. */
   underprintChoke?: number;
+  /**
+   * Field of vision: panels with the same face are seen together, e.g. the
+   * front of a box and the top flap. Used by `eu1169.fieldOfVision`.
+   * Default: the panel name (each panel is its own face).
+   */
+  face?: string;
   /** Inner padding, in the Artboard's unit. Default 0. */
   padding?: number;
   /** Gap between children, in the Artboard's unit. Default 0. */
@@ -57,6 +63,7 @@ export function Panel({
   bleed = false,
   underprint,
   underprintChoke = 0,
+  face,
   padding = 0,
   gap = 0,
   className,
@@ -82,6 +89,7 @@ export function Panel({
       const node: Omit<PanelNode, "id"> = { kind: "panel", component: "Panel", name, rect, bbox: rect, inks: used };
       if (background !== undefined && bg) node.background = { ink: background, rect: bg };
       if (underprint !== undefined && under) node.underprint = { ink: underprint, rect: under };
+      if (face !== undefined) node.face = face;
       return node;
     },
     paint: () => [

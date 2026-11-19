@@ -18,6 +18,8 @@ export interface FontMetrics {
   ascent: number;
   /** Descent of the content area / font size. */
   descent: number;
+  /** Height of the figure "0" / font size, for legal minimum figure heights. Null when unknown. */
+  figureHeightRatio: number | null;
 }
 
 let canvasCtx: CanvasRenderingContext2D | null | undefined;
@@ -56,18 +58,21 @@ export function fontMetrics(face: FontFace): FontMetrics | null {
     const asc = m.fontBoundingBoxAscent;
     const desc = m.fontBoundingBoxDescent;
     const xh = m.actualBoundingBoxAscent;
+    const fig = c.measureText("0").actualBoundingBoxAscent;
     if (Number.isFinite(xh) && xh > 0) {
       result = {
         xHeightRatio: xh / SIZE,
         xHeightSource: "canvas",
         ascent: Number.isFinite(asc) ? asc / SIZE : 0.9,
         descent: Number.isFinite(desc) ? desc / SIZE : 0.22,
+        figureHeightRatio: Number.isFinite(fig) && fig > 0 ? fig / SIZE : null,
       };
     }
   }
   const registered = matchFont(loadedFonts(), face.family, face.weight, face.italic);
   if (registered && registered.xHeightRatio > 0) {
-    result = { ascent: 0.9, descent: 0.22, ...result, xHeightRatio: registered.xHeightRatio, xHeightSource: "font-file" };
+    result = { ascent: 0.9, descent: 0.22, figureHeightRatio: null, ...result, xHeightRatio: registered.xHeightRatio, xHeightSource: "font-file" };
+    if (registered.figureHeightRatio) result.figureHeightRatio = registered.figureHeightRatio;
   }
   cache.set(key, result);
   return result;
