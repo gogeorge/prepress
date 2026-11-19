@@ -1,25 +1,48 @@
 /**
  * Ink model. Pure: safe to import from server components.
  *
- * An ink is a named colour that will be printed. v1 inks are process (CMYK)
- * builds. The `type` field leaves room for spot inks later without changing
- * how components reference inks (always by name).
+ * An ink is a named colour that will be printed. Process inks are CMYK
+ * builds; spot inks are separate plates (Pantone colours, white, varnish,
+ * die lines). Components always reference inks by name.
  */
 
 export type Cmyk = readonly [c: number, m: number, y: number, k: number];
 
-export interface ProcessInk {
-  /** Defaults to "process". Reserved for spot inks in a later version. */
-  type?: "process";
-  /** CMYK build, each channel 0–100. */
+interface InkBase {
+  /** CMYK build, each channel 0–100. For spot inks, the alternate used for proofs and process conversion. */
   cmyk: Cmyk;
   /** Colour used to render the ink on screen (any CSS hex colour). */
   preview: string;
   /** Optional human-readable name, e.g. "Brand red". */
   label?: string;
+  /**
+   * Print over the inks beneath instead of knocking them out (only in CMYK
+   * output). Usual for black text, varnish, white underprint and die lines.
+   * Default false.
+   */
+  overprint?: boolean;
 }
 
-export type Ink = ProcessInk;
+export interface ProcessInk extends InkBase {
+  /** Defaults to "process". */
+  type?: "process";
+}
+
+export interface SpotInk extends InkBase {
+  type: "spot";
+  /**
+   * Separation name as the printer knows it, e.g. "PANTONE 485 C", "White",
+   * "CutContour". Default: the ink's key in the ink map.
+   */
+  separation?: string;
+  /**
+   * A non-printing ink, such as a cutting die line: it is exported as its own
+   * separation but does not count towards `maxInks`. Default false.
+   */
+  technical?: boolean;
+}
+
+export type Ink = ProcessInk | SpotInk;
 export type InkMap = Record<string, Ink>;
 
 /**
@@ -115,11 +138,39 @@ export function inkPlates(ink: Ink, threshold = 10): string[] {
   return PLATE_NAMES.filter((_, i) => ink.cmyk[i]! >= threshold);
 }
 
+/** True for spot inks. */
+export function isSpot(ink: Ink | undefined): ink is SpotInk {
+  return ink?.type === "spot";
+}
+
+/** True for non-printing technical inks such as die lines. */
+export function isTechnical(ink: Ink | undefined): boolean {
+  return isSpot(ink) && ink.technical === true;
+}
+
+/** Separation name of a spot ink: its `separation`, or its key in the ink map. */
+export function separationName(name: string, ink: SpotInk): string {
+  return ink.separation ?? name;
+}
+
+/** Separation names that a spot ink must not use: the process plates and the PDF reserved names. */
+const RESERVED_SEPARATIONS = new Set(["cyan", "magenta", "yellow", "black", "all", "none"]);
+
 /** Returns a list of problems with an ink map (empty when valid). */
 export function validateInks(inks: InkMap): string[] {
   const problems: string[] = [];
+  const separations = new Map<string, string>();
   for (const [name, ink] of Object.entries(inks)) {
     if (name === REGISTRATION) problems.push(`"${REGISTRATION}" is a reserved ink name`);
+    if (ink.type !== undefined && ink.type !== "process" && ink.type !== "spot") problems.push(`Ink "${name}" has unknown type "${String(ink.type)}"`);
+    if (isSpot(ink)) {
+      const sep = separationName(name, ink);
+      if (!sep.trim()) problems.push(`Spot ink "${name}" has an empty separation name`);
+      if (RESERVED_SEPARATIONS.has(sep.trim().toLowerCase())) problems.push(`Spot ink "${name}" cannot use the reserved separation name "${sep}"`);
+      const other = separations.get(sep);
+      if (other !== undefined) problems.push(`Spot inks "${other}" and "${name}" share the separation name "${sep}"`);
+      separations.set(sep, name);
+    }
     if (!Array.isArray(ink.cmyk) || ink.cmyk.length !== 4 || ink.cmyk.some((v) => !(v >= 0 && v <= 100))) {
       problems.push(`Ink "${name}" must have four CMYK values between 0 and 100`);
     }

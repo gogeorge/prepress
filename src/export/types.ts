@@ -18,6 +18,8 @@ export interface RectPrimitive {
   height: number;
   /** Ink name. */
   fill: string;
+  /** Underprint (e.g. white ink under the artwork on clear film); see `placeUnderprint`. */
+  underprint?: boolean;
 }
 
 export interface TextPrimitive {
@@ -57,4 +59,20 @@ export interface CirclePrimitive {
   strokeWidth: number;
 }
 
-export type Primitive = RectPrimitive | TextPrimitive | LinePrimitive | CirclePrimitive;
+/** One segment of a path, in mm, trim coordinates. */
+export type PathSegment =
+  | { op: "M"; x: number; y: number }
+  | { op: "L"; x: number; y: number }
+  | { op: "C"; x1: number; y1: number; x2: number; y2: number; x: number; y: number }
+  | { op: "Z" };
+
+/** A stroked path, e.g. a die line. */
+export interface PathPrimitive {
+  kind: "path";
+  segments: PathSegment[];
+  stroke: string;
+  /** Stroke width in mm. */
+  strokeWidth: number;
+}
+
+export type Primitive = RectPrimitive | TextPrimitive | LinePrimitive | CirclePrimitive | PathPrimitive;

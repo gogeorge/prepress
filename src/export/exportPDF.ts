@@ -4,11 +4,11 @@
  * `exportPDF` runs the render stage from a mounted Artboard. `writePDF` runs
  * the remaining stages from a display list and works without a DOM.
  */
-import { PAPER, REGISTRATION, resolveInk, type Ink, type InkMap } from "../inks/index.js";
+import { isTechnical, PAPER, REGISTRATION, resolveInk, type Ink, type InkMap } from "../inks/index.js";
 import { atLeast, PreflightError } from "../preflight/engine.js";
 import type { ArtboardSpec, Issue, Level } from "../preflight/types.js";
 import { registerFont, type FontSource, type LoadedFont } from "../measure/fonts.js";
-import { applyColorPass, cmykColorPass, rgbColorPass, type ColorPass } from "./color.js";
+import { applyColorPass, arrangeLayers, cmykColorPass, createCmykColorPass, primitiveInk, rgbColorPass, type ColorPass } from "./color.js";
 import { buildMarks, resolveMarks, type MarksOptions } from "./marks.js";
 import type { Primitive } from "./types.js";
 import { writePdf } from "./writer.js";
@@ -24,8 +24,13 @@ export interface ExportSource {
 export interface WritePDFOptions {
   /** Crop and registration marks. `false` for none (page = trim + bleed). Default true. */
   marks?: boolean | MarksOptions;
-  /** "rgb" (ink previews, default) or "cmyk" (DeviceCMYK from the ink builds). */
+  /**
+   * "rgb" (ink previews, default) or "cmyk": DeviceCMYK from the ink builds,
+   * spot inks as Separation colour spaces, overprint honoured.
+   */
   colorMode?: "rgb" | "cmyk";
+  /** With `colorMode: "cmyk"`, convert spot inks to their CMYK builds instead of separate plates. Default false. */
+  spotsAsProcess?: boolean;
   /** Custom colour pass; overrides `colorMode`. */
   colorPass?: ColorPass;
   /** Fonts to embed in addition to those registered with `registerFont`. */
@@ -74,13 +79,20 @@ export async function writePDF(
   const markPrims = buildMarks(spec, marks);
 
   // Colour pass
-  const pass = options.colorPass ?? (options.colorMode === "cmyk" ? cmykColorPass : rgbColorPass);
-  const artwork = applyColorPass(input.primitives, pass, inks, warnings);
+  const pass =
+    options.colorPass ??
+    (options.colorMode === "cmyk" ? (options.spotsAsProcess ? createCmykColorPass({ spots: "process" }) : cmykColorPass) : rgbColorPass);
+  const artwork = arrangeLayers(applyColorPass(input.primitives, pass, inks, warnings), inks);
+  if (artwork.some((p) => p.color.space !== "separation" && isTechnical(resolveInk(primitiveInk(p), inks)))) {
+    warnings.push(
+      `Technical inks (die lines) are drawn as ${pass.name === "rgb" ? "RGB" : "process colour"} and will print with the artwork; export with colorMode "cmyk" (without spotsAsProcess) to keep them on their own separation.`,
+    );
+  }
   const markColored = applyColorPass(markPrims, pass, inks, warnings);
 
   const used: Record<string, Ink> = {};
   for (const p of input.primitives) {
-    const name = p.kind === "line" || p.kind === "circle" ? p.stroke : p.fill;
+    const name = primitiveInk(p);
     const ink = name !== REGISTRATION && name !== PAPER ? resolveInk(name, inks) : undefined;
     if (ink) used[name] = ink;
   }

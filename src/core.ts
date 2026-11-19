@@ -10,6 +10,8 @@ export {
   DEFAULT_INKS,
   inkForColor,
   inkPlates,
+  isSpot,
+  isTechnical,
   isTransparent,
   PAPER,
   PAPER_INK,
@@ -17,10 +19,11 @@ export {
   REGISTRATION,
   REGISTRATION_INK,
   resolveInk,
+  separationName,
   totalInk,
   validateInks,
 } from "./inks/index.js";
-export type { Cmyk, Ink, InkMap, ProcessInk, Rgb } from "./inks/index.js";
+export type { Cmyk, Ink, InkMap, ProcessInk, Rgb, SpotInk } from "./inks/index.js";
 
 export {
   EAN13_BAR_HEIGHT_MM,
@@ -63,6 +66,7 @@ export {
   REGISTRATION_TEXT_PT,
   registrationRule,
   safeZoneRule,
+  specialInksRule,
   totalInkRule,
   xDimensionRule,
   xHeightRule,
@@ -74,6 +78,7 @@ export type {
   ArtboardSpec,
   BarcodeNode,
   CustomNode,
+  DielineNode,
   Issue,
   IssueFix,
   Level,
@@ -89,11 +94,14 @@ export type {
 
 export { buildMarks, resolveMarks } from "./export/marks.js";
 export type { MarksOptions, ResolvedMarks } from "./export/marks.js";
-export { applyColorPass, cmykColorPass, rgbColorPass } from "./export/color.js";
-export type { ColoredPrimitive, ColorPass, DeviceColor } from "./export/color.js";
+export { applyColorPass, arrangeLayers, cmykColorPass, createCmykColorPass, primitiveInk, rgbColorPass } from "./export/color.js";
+export type { CmykColorPassOptions, ColoredPrimitive, ColorPass, DeviceColor } from "./export/color.js";
 export { writePDF } from "./export/exportPDF.js";
 export type { ExportPDFOptions, ExportResult, ExportSource, WritePDFOptions } from "./export/exportPDF.js";
-export type { CirclePrimitive, FontRef, LinePrimitive, Primitive, RectPrimitive, TextPrimitive } from "./export/types.js";
+export type { CirclePrimitive, FontRef, LinePrimitive, PathPrimitive, PathSegment, Primitive, RectPrimitive, TextPrimitive } from "./export/types.js";
+
+export { IDENTITY, multiply, parsePathData, parseTransform, segmentsBounds, svgToSegments, transformSegments, viewBoxMatrix } from "./svg/geometry.js";
+export type { Matrix, SvgElementLike } from "./svg/geometry.js";
 
 export { registerFont, xHeightRatioOf } from "./measure/fonts.js";
 export type { FontSource, LoadedFont } from "./measure/fonts.js";

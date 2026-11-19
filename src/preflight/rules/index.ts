@@ -3,7 +3,7 @@ import { bleedRule } from "./bleed.js";
 import { barHeightRule, checkDigitRule, contrastRule, quietZoneRule, xDimensionRule } from "./gs1.js";
 import { inkLimitRule } from "./inkLimit.js";
 import { missingContentRule, overflowRule } from "./layout.js";
-import { lineWidthRule, registrationRule, totalInkRule } from "./print.js";
+import { lineWidthRule, registrationRule, specialInksRule, totalInkRule } from "./print.js";
 import { safeZoneRule } from "./safeZone.js";
 import { xHeightRule } from "./xHeight.js";
 
@@ -11,7 +11,7 @@ export { bleedRule, BLEED_SLIVER_MM } from "./bleed.js";
 export { barHeightRule, checkDigitRule, contrastRule, quietZoneRule, xDimensionRule } from "./gs1.js";
 export { inkLimitRule } from "./inkLimit.js";
 export { missingContentRule, overflowRule } from "./layout.js";
-export { DEFAULT_MAX_TOTAL_INK, lineWidthRule, REGISTRATION_LINE_MM, REGISTRATION_TEXT_PT, registrationRule, totalInkRule } from "./print.js";
+export { DEFAULT_MAX_TOTAL_INK, lineWidthRule, REGISTRATION_LINE_MM, REGISTRATION_TEXT_PT, registrationRule, specialInksRule, totalInkRule } from "./print.js";
 export type { LineWidthOptions } from "./print.js";
 export { backgroundInkAt } from "./background.js";
 export { safeZoneRule } from "./safeZone.js";
@@ -33,4 +33,5 @@ export const defaultRules: readonly PreflightRule[] = [
   totalInkRule,
   registrationRule,
   lineWidthRule(),
+  specialInksRule,
 ];

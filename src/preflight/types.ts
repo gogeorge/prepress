@@ -73,6 +73,17 @@ export interface PanelNode extends NodeBase {
   rect: Rect;
   /** Filled background, with its painted extent (which may reach into the bleed). */
   background?: { ink: string; rect: Rect };
+  /** Underprint (e.g. white ink on clear film), with its painted extent. */
+  underprint?: { ink: string; rect: Rect };
+}
+
+/** A printing die line (Dieline with `print`). */
+export interface DielineNode extends NodeBase {
+  kind: "dieline";
+  /** Number of paths read from the SVG. */
+  paths: number;
+  /** Why the SVG could not be read, if it could not. */
+  error?: string;
 }
 
 export interface TextNode extends NodeBase {
@@ -127,7 +138,7 @@ export interface CustomNode extends NodeBase {
   data?: Record<string, unknown>;
 }
 
-export type PreflightNode = PanelNode | TextNode | BarcodeNode | LineNode | CustomNode;
+export type PreflightNode = PanelNode | TextNode | BarcodeNode | LineNode | DielineNode | CustomNode;
 
 /** Everything a rule can inspect. Plain data: rules never touch the DOM. */
 export interface PreflightDocument {

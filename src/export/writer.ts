@@ -3,13 +3,13 @@
  * Runs in the browser and in Node (no DOM). pdf-lib and fontkit are loaded
  * on first use so they stay out of the main bundle.
  */
-import type { PDFFont, PDFName, PDFOperator, PDFPage, Color } from "pdf-lib";
+import type { PDFDict, PDFFont, PDFName, PDFOperator, PDFPage, PDFRef, Color } from "pdf-lib";
 import { loadFontkit, loadedFonts, matchFont, parseFamilies, type LoadedFont } from "../measure/fonts.js";
 import type { ArtboardSpec } from "../preflight/types.js";
 import { MM_PER_INCH, PT_PER_INCH } from "../units/index.js";
 import type { ColoredPrimitive, DeviceColor } from "./color.js";
 import type { ResolvedMarks } from "./marks.js";
-import type { FontRef } from "./types.js";
+import type { FontRef, PathSegment } from "./types.js";
 
 const K = PT_PER_INCH / MM_PER_INCH;
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"]);
@@ -78,14 +78,41 @@ export function standardFontFor(font: FontRef): StandardName {
   return (bold ? (it ? "Helvetica-BoldOblique" : "Helvetica-Bold") : it ? "Helvetica-Oblique" : "Helvetica") as StandardName;
 }
 
+/** How to set a colour in a content stream, with the resources it needs registered in the right place. */
+interface Paint {
+  /** True when the colour cannot be expressed as a pdf-lib Color (separations) or needs a graphics state (overprint). */
+  special(c: DeviceColor): boolean;
+  fill(c: DeviceColor): PDFOperator[];
+  stroke(c: DeviceColor): PDFOperator[];
+  /** `gs` operator that turns overprint on (`true`) or back off. */
+  overprint(on: boolean): PDFOperator;
+}
+
+/** Kappa for drawing a circle with four Bézier curves. */
+const KAPPA = 0.5522847498;
+
+function pathOperators(lib: typeof import("pdf-lib"), segments: readonly PathSegment[], X: (mm: number) => number, Y: (mm: number) => number): PDFOperator[] {
+  const ops: PDFOperator[] = [];
+  for (const s of segments) {
+    if (s.op === "M") ops.push(lib.moveTo(X(s.x), Y(s.y)));
+    else if (s.op === "L") ops.push(lib.lineTo(X(s.x), Y(s.y)));
+    else if (s.op === "C") ops.push(lib.appendBezierCurve(X(s.x1), Y(s.y1), X(s.x2), Y(s.y2), X(s.x), Y(s.y)));
+    else ops.push(lib.closePath());
+  }
+  return ops;
+}
+
 /** Content-stream operators for a shape primitive, matching what the page draw calls emit. */
 function shapeOperators(
   lib: typeof import("pdf-lib"),
   p: ColoredPrimitive,
   X: (mm: number) => number,
   Y: (mm: number) => number,
-  color: Color,
+  toColor: (c: DeviceColor) => Color,
+  paint: Paint,
 ): PDFOperator[] {
+  if (paint.special(p.color) || p.kind === "path") return specialShapeOperators(lib, p, X, Y, paint);
+  const color = toColor(p.color);
   const zero = lib.degrees(0);
   switch (p.kind) {
     case "rect":
@@ -97,6 +124,41 @@ function shapeOperators(
     case "text":
       throw new Error("shapeOperators: text is not a shape");
   }
+}
+
+/** Shapes in a separation colour or with overprint, drawn with raw operators inside q … Q. */
+function specialShapeOperators(lib: typeof import("pdf-lib"), p: ColoredPrimitive, X: (mm: number) => number, Y: (mm: number) => number, paint: Paint): PDFOperator[] {
+  const ops: PDFOperator[] = [lib.pushGraphicsState()];
+  if (p.color.overprint) ops.push(paint.overprint(true));
+  switch (p.kind) {
+    case "rect":
+      ops.push(...paint.fill(p.color), lib.rectangle(X(p.x), Y(p.y + p.height), p.width * K, p.height * K), lib.fill());
+      break;
+    case "line":
+      ops.push(...paint.stroke(p.color), lib.setLineWidth(p.strokeWidth * K), lib.moveTo(X(p.x1), Y(p.y1)), lib.lineTo(X(p.x2), Y(p.y2)), lib.stroke());
+      break;
+    case "circle": {
+      const cx = X(p.cx), cy = Y(p.cy), r = p.r * K, k = r * KAPPA;
+      ops.push(
+        ...paint.stroke(p.color),
+        lib.setLineWidth(p.strokeWidth * K),
+        lib.moveTo(cx + r, cy),
+        lib.appendBezierCurve(cx + r, cy + k, cx + k, cy + r, cx, cy + r),
+        lib.appendBezierCurve(cx - k, cy + r, cx - r, cy + k, cx - r, cy),
+        lib.appendBezierCurve(cx - r, cy - k, cx - k, cy - r, cx, cy - r),
+        lib.appendBezierCurve(cx + k, cy - r, cx + r, cy - k, cx + r, cy),
+        lib.stroke(),
+      );
+      break;
+    }
+    case "path":
+      ops.push(...paint.stroke(p.color), lib.setLineWidth(p.strokeWidth * K), lib.setLineJoin(lib.LineJoinStyle.Round), ...pathOperators(lib, p.segments, X, Y), lib.stroke());
+      break;
+    case "text":
+      throw new Error("shapeOperators: text is not a shape");
+  }
+  ops.push(lib.popGraphicsState());
+  return ops;
 }
 
 /** Writes the PDF and returns its bytes. `warnings` collects font substitutions and similar. */
@@ -119,7 +181,71 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
   page.setBleedBox(X(-spec.bleed), Y(h + spec.bleed), (w + 2 * spec.bleed) * K, (h + 2 * spec.bleed) * K);
   page.setTrimBox(X(0), Y(h), w * K, h * K);
 
-  const toColor = (c: DeviceColor): Color => (c.space === "rgb" ? rgb(c.r, c.g, c.b) : cmyk(c.c, c.m, c.y, c.k));
+  const toColor = (c: DeviceColor): Color => {
+    if (c.space === "rgb") return rgb(c.r, c.g, c.b);
+    if (c.space === "cmyk") return cmyk(c.c, c.m, c.y, c.k);
+    throw new Error("toColor: separations are drawn with raw operators");
+  };
+
+  // Separation colour spaces and the overprint graphics states, shared by every
+  // resource dictionary that uses them.
+  const { PDFOperator, PDFOperatorNames: Ops, PDFNumber } = lib;
+  const separations = new Map<string, PDFRef>();
+  const separationRef = (c: Extract<DeviceColor, { space: "separation" }>): PDFRef => {
+    let ref = separations.get(c.name);
+    if (!ref) {
+      const fn = doc.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [...c.alternate], N: 1 });
+      ref = doc.context.register(doc.context.obj([PDFName.of("Separation"), PDFName.of(c.name), PDFName.of("DeviceCMYK"), fn]));
+      separations.set(c.name, ref);
+    }
+    return ref;
+  };
+  let overprintStates: { on: PDFRef; off: PDFRef } | undefined;
+  const overprintRefs = () =>
+    (overprintStates ??= {
+      on: doc.context.register(doc.context.obj({ Type: "ExtGState", OP: true, op: true, OPM: 1 })),
+      off: doc.context.register(doc.context.obj({ Type: "ExtGState", OP: false, op: false, OPM: 0 })),
+    });
+  /** A Paint whose resources go into `resources` (a page's or a form's). */
+  const paintFor = (resources: () => PDFDict): Paint => {
+    const keys = new Map<string, PDFName>();
+    const sub = (name: string): PDFDict => {
+      const res = resources();
+      let d = res.lookup(PDFName.of(name)) as PDFDict | undefined;
+      if (!d) res.set(PDFName.of(name), (d = doc.context.obj({})));
+      return d;
+    };
+    const key = (kind: "ColorSpace" | "ExtGState", id: string, ref: () => PDFRef): PDFName => {
+      const k = `${kind}:${id}`;
+      let name = keys.get(k);
+      if (!name) {
+        const dict = sub(kind);
+        name = PDFName.of(`${kind === "ColorSpace" ? "CS" : "GS"}${[...keys.keys()].filter((x) => x.startsWith(kind)).length}`);
+        dict.set(name, ref());
+        keys.set(k, name);
+      }
+      return name;
+    };
+    const cs = (c: Extract<DeviceColor, { space: "separation" }>) => key("ColorSpace", c.name, () => separationRef(c));
+    return {
+      special: (c) => c.space === "separation" || c.overprint === true,
+      fill: (c) =>
+        c.space === "separation"
+          ? [PDFOperator.of(Ops.NonStrokingColorspace, [cs(c)]), PDFOperator.of(Ops.NonStrokingColorN, [PDFNumber.of(c.tint)])]
+          : [lib.setFillingColor(toColor(c))],
+      stroke: (c) =>
+        c.space === "separation"
+          ? [PDFOperator.of(Ops.StrokingColorspace, [cs(c)]), PDFOperator.of(Ops.StrokingColorN, [PDFNumber.of(c.tint)])]
+          : [lib.setStrokingColor(toColor(c))],
+      overprint: (on) => lib.setGraphicsState(key("ExtGState", on ? "op" : "ko", () => (on ? overprintRefs().on : overprintRefs().off))),
+    };
+  };
+  const pageResources = (): PDFDict => {
+    let res = page.node.Resources();
+    if (!res) page.node.set(PDFName.of("Resources"), (res = doc.context.obj({})));
+    return res;
+  };
+  const pagePaint = paintFor(pageResources);
 
   // Fonts: registered font files are embedded; anything else maps to a standard font.
   const candidates = [...loadedFonts(), ...(input.fonts ?? [])];
@@ -196,16 +322,21 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
 
   const draw = async (items: ColoredPrimitive[]) => {
     for (const p of items) {
-      const color = toColor(p.color);
+      const special = pagePaint.special(p.color);
+      if (p.kind !== "text" && (special || p.kind === "path")) {
+        page.pushOperators(...specialShapeOperators(lib, p, X, Y, pagePaint));
+        continue;
+      }
+      const color = special ? undefined : toColor(p.color);
       switch (p.kind) {
         case "rect":
-          page.drawRectangle({ x: X(p.x), y: Y(p.y + p.height), width: p.width * K, height: p.height * K, color });
+          page.drawRectangle({ x: X(p.x), y: Y(p.y + p.height), width: p.width * K, height: p.height * K, color: color! });
           break;
         case "line":
-          page.drawLine({ start: { x: X(p.x1), y: Y(p.y1) }, end: { x: X(p.x2), y: Y(p.y2) }, thickness: p.strokeWidth * K, color });
+          page.drawLine({ start: { x: X(p.x1), y: Y(p.y1) }, end: { x: X(p.x2), y: Y(p.y2) }, thickness: p.strokeWidth * K, color: color! });
           break;
         case "circle":
-          page.drawCircle({ x: X(p.cx), y: Y(p.cy), size: p.r * K, borderColor: color, borderWidth: p.strokeWidth * K });
+          page.drawCircle({ x: X(p.cx), y: Y(p.cy), size: p.r * K, borderColor: color!, borderWidth: p.strokeWidth * K });
           break;
         case "text": {
           const font = await fontFor(p.font);
@@ -230,15 +361,30 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
             const x = follows ? prevRun!.drawnEnd : X(p.x) - (p.align === "center" ? natural / 2 : 0);
             const y = Y(p.baseline);
             prevRun = p.width !== undefined && p.align !== "center" ? { baseline: p.baseline, screenEnd: p.x + p.width, drawnEnd: x + natural } : undefined;
+            if (special) {
+              // No q/Q around text in editable mode: overprint is switched on and back off.
+              page.pushOperators(
+                ...(p.color.overprint ? [pagePaint.overprint(true)] : []),
+                beginText(),
+                ...pagePaint.fill(p.color),
+                setFontAndSize(fontKey(font), size),
+                setTextMatrix(1, 0, 0, 1, x, y),
+                showText(font.encodeText(text)),
+                endText(),
+              );
+              if (p.underline) page.pushOperators(...pagePaint.fill(p.color), lib.rectangle(x, y - size * 0.12, natural, size * 0.06), lib.fill());
+              if (p.color.overprint) page.pushOperators(pagePaint.overprint(false));
+              break;
+            }
             page.pushOperators(
               beginText(),
-              setFillingColor(color),
+              setFillingColor(color!),
               setFontAndSize(fontKey(font), size),
               setTextMatrix(1, 0, 0, 1, x, y),
               showText(font.encodeText(text)),
               endText(),
             );
-            if (p.underline) page.drawRectangle({ x, y: y - size * 0.12, width: natural, height: size * 0.06, color });
+            if (p.underline) page.drawRectangle({ x, y: y - size * 0.12, width: natural, height: size * 0.06, color: color! });
             break;
           }
           let sx = 1;
@@ -251,8 +397,21 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
           }
           const x = X(p.x) - (p.align === "center" ? (natural * sx) / 2 : 0);
           page.pushOperators(pushGraphicsState(), concatTransformationMatrix(sx, 0, 0, 1, x, Y(p.baseline)));
-          page.drawText(text, { x: 0, y: 0, size, font, color });
-          if (p.underline) page.drawRectangle({ x: 0, y: -size * 0.12, width: natural, height: size * 0.06, color });
+          if (special) {
+            page.pushOperators(
+              ...(p.color.overprint ? [pagePaint.overprint(true)] : []),
+              ...pagePaint.fill(p.color),
+              beginText(),
+              setFontAndSize(fontKey(font), size),
+              setTextMatrix(1, 0, 0, 1, 0, 0),
+              showText(font.encodeText(text)),
+              endText(),
+            );
+            if (p.underline) page.pushOperators(lib.rectangle(0, -size * 0.12, natural, size * 0.06), lib.fill());
+          } else {
+            page.drawText(text, { x: 0, y: 0, size, font, color: color! });
+            if (p.underline) page.drawRectangle({ x: 0, y: -size * 0.12, width: natural, height: size * 0.06, color: color! });
+          }
           page.pushOperators(popGraphicsState());
           break;
         }
@@ -267,8 +426,11 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     // Illustrator flattens optional content (layers) and ignores q/Q, but opens a
     // Form XObject as a group, so the marks become one group that can be deleted.
     if (input.markPrimitives.length) {
-      const ops = input.markPrimitives.flatMap((p) => shapeOperators(lib, p, X, Y, toColor(p.color)));
+      let formResources: PDFDict | undefined;
+      const formPaint = paintFor(() => (formResources ??= doc.context.obj({})));
+      const ops = input.markPrimitives.flatMap((p) => shapeOperators(lib, p, X, Y, toColor, formPaint));
       const form = doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, pageW, pageH] });
+      if (formResources) form.set(PDFName.of("Resources"), formResources);
       const ref = doc.context.register(lib.PDFContentStream.of(form, ops));
       page.pushOperators(lib.drawObject(page.node.newXObject("Marks", ref)));
     }

@@ -282,6 +282,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
       async flush() {
         await document.fonts?.ready;
         await fontsSettled();
+        await Promise.all([...entries.current].map((e) => e.reg.pending?.()?.catch(() => undefined)));
         clearMetricsCache();
         // Let components react to late font loads (e.g. re-fit text) before measuring.
         await nextFrame();

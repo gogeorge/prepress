@@ -1,9 +1,9 @@
-import { PAPER } from "../../inks/index.js";
+import { isTechnical, PAPER } from "../../inks/index.js";
 import type { PreflightRule, RuleFinding } from "../types.js";
 
 export const inkLimitRule: PreflightRule = {
   id: "inkLimit",
-  description: "Number of distinct inks used must not exceed maxInks; every colour must be a declared ink.",
+  description: "Number of distinct inks used must not exceed maxInks (technical inks such as die lines excluded); every colour must be a declared ink.",
   check(doc) {
     const out: RuleFinding[] = [];
     const used = new Set<string>();
@@ -14,7 +14,7 @@ export const inkLimitRule: PreflightRule = {
           out.push({ level: "error", node: n.id, bbox: n.bbox, message: `Ink "${ink}" is not declared in the InkProvider.` });
           continue;
         }
-        used.add(ink);
+        if (!isTechnical(doc.inks[ink])) used.add(ink);
       }
       for (const color of n.undeclaredColors ?? []) {
         out.push({

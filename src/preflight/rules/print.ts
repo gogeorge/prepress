@@ -1,6 +1,6 @@
-import { inkPlates, PAPER, resolveInk, totalInk } from "../../inks/index.js";
+import { inkPlates, isSpot, isTechnical, PAPER, resolveInk, totalInk } from "../../inks/index.js";
 import { formatMm, mmToPt, round } from "../../units/index.js";
-import type { Level, LineNode, PreflightRule, RuleFinding, TextNode } from "../types.js";
+import type { DielineNode, Level, LineNode, PanelNode, PreflightRule, RuleFinding, TextNode } from "../types.js";
 import { backgroundInkAt } from "./background.js";
 
 /** Default total ink limit (C+M+Y+K), in percent. Typical for coated stock in offset. */
@@ -135,3 +135,67 @@ export function lineWidthRule(options: LineWidthOptions = {}): PreflightRule {
 function capital(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+export const specialInksRule: PreflightRule = {
+  id: "print.specialInks",
+  description:
+    "Printed die lines use a technical spot ink and load correctly; underprint uses a spot ink; technical inks are used only for die lines.",
+  check(doc) {
+    const out: RuleFinding[] = [];
+    for (const n of doc.nodes) {
+      if (n.kind === "dieline") {
+        const d = n as DielineNode;
+        if (d.error) {
+          out.push({ level: "error", node: d.id, message: `Die line will not be exported: ${d.error}.` });
+          continue;
+        }
+        if (d.paths === 0) out.push({ level: "warn", node: d.id, bbox: d.bbox, message: "The die line SVG has no paths, rectangles, lines or other shapes to export." });
+        for (const name of d.inks) {
+          const ink = doc.inks[name];
+          if (!ink) continue; // inkLimit reports undeclared inks
+          if (!isSpot(ink)) {
+            out.push({
+              level: "error",
+              node: d.id,
+              bbox: d.bbox,
+              message: `Die line ink "${name}" is a process ink, so the die line would print with the artwork. Declare it as { type: "spot", technical: true }.`,
+            });
+          } else if (!ink.technical) {
+            out.push({
+              level: "warn",
+              node: d.id,
+              bbox: d.bbox,
+              message: `Die line ink "${name}" is not marked technical: true, so it counts as a printing ink.`,
+            });
+          }
+        }
+        continue;
+      }
+      if (n.kind === "panel") {
+        const u = (n as PanelNode).underprint;
+        if (u) {
+          const ink = doc.inks[u.ink];
+          if (ink && !isSpot(ink)) {
+            out.push({
+              level: "warn",
+              node: n.id,
+              bbox: u.rect,
+              message: `Underprint ink "${u.ink}" is a process ink. White or metallic underprint needs its own plate: declare it as { type: "spot" }.`,
+            });
+          }
+        }
+      }
+      for (const name of n.inks) {
+        if (isTechnical(doc.inks[name])) {
+          out.push({
+            level: "error",
+            node: n.id,
+            bbox: n.bbox,
+            message: `"${name}" is a technical (non-printing) ink; content in it will not appear on the printed label.`,
+          });
+        }
+      }
+    }
+    return out;
+  },
+};
