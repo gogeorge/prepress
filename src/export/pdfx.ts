@@ -44,11 +44,11 @@ export async function resolveOutputIntent(intent: OutputIntent): Promise<Resolve
   let profile: Uint8Array;
   if (typeof intent.profile === "string") {
     const res = await fetch(intent.profile);
-    if (!res.ok) throw new Error(`PDF/X: could not load the output intent profile from ${intent.profile} (HTTP ${res.status})`);
+    if (!res.ok) throw new PdfxError([`could not load the output intent profile from ${intent.profile} (HTTP ${res.status})`]);
     profile = new Uint8Array(await res.arrayBuffer());
   } else profile = intent.profile instanceof Uint8Array ? intent.profile : new Uint8Array(intent.profile);
   const problem = checkOutputProfile(profile);
-  if (problem) throw new Error(`PDF/X: ${problem}`);
+  if (problem) throw new PdfxError([problem]);
   return { ...intent, profile };
 }
 

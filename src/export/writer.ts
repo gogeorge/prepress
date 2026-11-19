@@ -9,6 +9,7 @@ import type { ArtboardSpec } from "../preflight/types.js";
 import { MM_PER_INCH, PT_PER_INCH } from "../units/index.js";
 import type { ColoredPrimitive, DeviceColor } from "./color.js";
 import type { ResolvedMarks } from "./marks.js";
+import { reportLines } from "../review/report.js";
 import { PdfxError, pdfxXmp, stableUuid, type ResolvedOutputIntent } from "./pdfx.js";
 import type { FontRef, PathSegment } from "./types.js";
 
@@ -39,7 +40,11 @@ export interface WriteInput {
   editable?: boolean;
   /** Write a PDF/X-4 file for this printing condition. */
   pdfx?: { outputIntent: ResolvedOutputIntent };
+  /** Append A4 report pages with these lines (see `reportLines`). */
+  report?: ReportLine[];
 }
+
+type ReportLine = ReturnType<typeof reportLines>[number];
 
 /** Text runs whose natural width differs from the measured width by more than this fraction get a warning in editable mode. */
 const WIDTH_TOLERANCE = 0.03;
@@ -491,6 +496,8 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     }
   }
 
+  if (input.report?.length) await drawReport(lib, doc, input.report);
+
   if (input.pdfx && unembedded.size) {
     throw new PdfxError([`fonts ${[...unembedded].join(", ")} are not embedded; register the font files with registerFont() or pass them in options.fonts`]);
   }
@@ -548,4 +555,61 @@ export async function writePdf(input: WriteInput, warnings: string[]): Promise<U
     bytes.set(header, 0);
   }
   return bytes;
+}
+
+/** Replaces characters the standard fonts cannot encode (WinAnsi) with close ASCII. */
+function winAnsiSafe(font: PDFFont, text: string): string {
+  const map: Record<string, string> = { "≥": ">=", "≤": "<=", "℮": "e", "›": ">", "→": "->", "✓": "v", "²": "2", "\u00a0": " ", "\u202f": " " };
+  return [...text]
+    .map((ch) => {
+      try {
+        font.encodeText(ch);
+        return ch;
+      } catch {
+        return map[ch] ?? "?";
+      }
+    })
+    .join("");
+}
+
+/** Draws report lines on A4 pages after the artwork. Proof pages: RGB, standard fonts. */
+async function drawReport(lib: typeof import("pdf-lib"), doc: import("pdf-lib").PDFDocument, lines: readonly ReportLine[]) {
+  const regular = await doc.embedFont(lib.StandardFonts.Helvetica);
+  const bold = await doc.embedFont(lib.StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, margin = 50, maxW = W - 2 * margin;
+  const style = {
+    title: { font: bold, size: 16, color: lib.rgb(0, 0, 0), gap: 8 },
+    heading: { font: bold, size: 12, color: lib.rgb(0, 0, 0), gap: 10 },
+    body: { font: regular, size: 9.5, color: lib.rgb(0.1, 0.1, 0.1), gap: 1 },
+    error: { font: bold, size: 9.5, color: lib.rgb(0.8, 0.15, 0.17), gap: 6 },
+    warn: { font: bold, size: 9.5, color: lib.rgb(0.75, 0.45, 0), gap: 6 },
+    muted: { font: regular, size: 8.5, color: lib.rgb(0.4, 0.4, 0.4), gap: 1 },
+  } as const;
+  let page = doc.addPage([W, H]);
+  let y = H - margin;
+  for (const line of lines) {
+    const st = style[line.style];
+    const text = winAnsiSafe(st.font, line.text);
+    // Greedy word wrap.
+    const words = text.split(/\s+/);
+    const wrapped: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (cur && st.font.widthOfTextAtSize(next, st.size) > maxW) {
+        wrapped.push(cur);
+        cur = w;
+      } else cur = next;
+    }
+    if (cur) wrapped.push(cur);
+    y -= st.gap;
+    for (const t of wrapped) {
+      if (y - st.size < margin) {
+        page = doc.addPage([W, H]);
+        y = H - margin;
+      }
+      y -= st.size * 1.25;
+      page.drawText(t, { x: margin, y, size: st.size, font: st.font, color: st.color });
+    }
+  }
 }

@@ -127,3 +127,8 @@ export type { Matrix, SvgElementLike } from "./svg/geometry.js";
 
 export { figureHeightRatioOf, registerFont, xHeightRatioOf } from "./measure/fonts.js";
 export type { FontSource, LoadedFont } from "./measure/fonts.js";
+
+export { formatReport, preflightReport, reportLines } from "./review/report.js";
+export type { PreflightReport } from "./review/report.js";
+export { changeAnnotations, diffDisplayLists, primitiveBounds } from "./review/diff.js";
+export type { Annotation, ChangeType, DiffOptions, DisplayChange } from "./review/diff.js";

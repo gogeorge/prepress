@@ -11,6 +11,7 @@ import { registerFont, type FontSource, type LoadedFont } from "../measure/fonts
 import { applyColorPass, arrangeLayers, cmykColorPass, createCmykColorPass, primitiveInk, rgbColorPass, type ColorPass } from "./color.js";
 import { buildMarks, resolveMarks, type MarksOptions } from "./marks.js";
 import type { Primitive } from "./types.js";
+import { preflightReport, reportLines } from "../review/report.js";
 import { PdfxError, resolveOutputIntent, type PdfxOptions } from "./pdfx.js";
 import { writePdf, type PageInput, type WriteInput } from "./writer.js";
 
@@ -52,6 +53,12 @@ export interface WritePDFOptions {
    * ink map is kept in the Info dictionary but not attached as a file.
    */
   pdfx?: PdfxOptions;
+  /**
+   * Append preflight report pages (A4, after the artwork) listing the issues
+   * passed with the display lists. For proofs and approval; not allowed with
+   * `pdfx`, since the report uses unembedded standard fonts.
+   */
+  report?: boolean | { title?: string };
 }
 
 export interface ExportPDFOptions extends WritePDFOptions {
@@ -92,6 +99,7 @@ export async function writePDF(input: WritePDFPage | readonly WritePDFPage[], op
   const inputs: readonly WritePDFPage[] = Array.isArray(input) ? input : [input as WritePDFPage];
   if (!inputs.length) throw new Error("writePDF: nothing to export");
   const warnings: string[] = [];
+  if (options.pdfx && options.report) throw new PdfxError(["report pages cannot be added to a PDF/X file; export the report separately"]);
   const colorMode = options.colorMode ?? (options.pdfx ? "cmyk" : "rgb");
   if (options.pdfx && colorMode !== "cmyk" && !options.colorPass) throw new PdfxError([`colorMode "${colorMode}" writes RGB; PDF/X-4 output needs colorMode "cmyk"`]);
   const pass =
@@ -138,6 +146,10 @@ export async function writePDF(input: WritePDFPage | readonly WritePDFPage[], op
       : [{ name: "prepress-inks.json", data: new TextEncoder().encode(inkJson), mimeType: "application/json", description: "Ink to CMYK map" }],
   };
   if (options.pdfx) writeInput.pdfx = { outputIntent: await resolveOutputIntent(options.pdfx.outputIntent) };
+  if (options.report) {
+    const title = typeof options.report === "object" ? options.report.title : undefined;
+    writeInput.report = reportLines(preflightReport(inputs.flatMap((i) => i.issues ?? []), title !== undefined ? { title } : {}));
+  }
   if (options.title !== undefined) writeInput.title = options.title;
   if (options.editable) writeInput.editable = true;
   const bytes = await writePdf(writeInput, warnings);
