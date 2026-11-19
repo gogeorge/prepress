@@ -21,7 +21,10 @@ export const xDimensionRule: PreflightRule = {
     for (const b of barcodes(doc.nodes)) {
       const x = b.xDimensionMm;
       if (x < EAN13_X_MIN_MM - 1e-6 || x > EAN13_X_MAX_MM + 1e-6) {
+        // Nearest allowed magnification (assumes the barcode is not scaled with CSS).
+        const target = x < EAN13_X_MIN_MM ? 0.8 : 2;
         out.push({
+          fix: { description: `Set magnification to ${target}`, prop: "magnification", value: target },
           level: "error",
           node: b.id,
           bbox: b.bbox,
@@ -80,7 +83,14 @@ export const checkDigitRule: PreflightRule = {
     const out: RuleFinding[] = [];
     for (const b of barcodes(doc.nodes)) {
       const v = validateEan13(b.value);
-      if (!v.valid) out.push({ level: "error", node: b.id, bbox: b.bbox, message: v.message + "." });
+      if (!v.valid) {
+        const f: RuleFinding = { level: "error", node: b.id, bbox: b.bbox, message: v.message + "." };
+        if (v.reason === "checkDigit") {
+          const fixed = v.digits.slice(0, 12) + v.expected;
+          f.fix = { description: `Set value to ${fixed}`, prop: "value", value: fixed };
+        }
+        out.push(f);
+      }
     }
     return out;
   },

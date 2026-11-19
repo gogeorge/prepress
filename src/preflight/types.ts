@@ -10,6 +10,20 @@ export interface Rect {
   height: number;
 }
 
+/**
+ * A machine-readable suggestion for resolving an issue: set `prop` on the
+ * component identified by the issue's `node` to `value`. Apps can offer it as
+ * a one-click fix; the library never changes props itself.
+ */
+export interface IssueFix {
+  /** Human-readable summary, e.g. "Set size to 6.9 pt". */
+  description: string;
+  /** Component prop to change, e.g. "size", "magnification", "value". */
+  prop: string;
+  /** New value for the prop. */
+  value: string | number | boolean;
+}
+
 export interface Issue {
   level: Level;
   /** Rule id, e.g. "eu1169.xHeight". */
@@ -22,6 +36,8 @@ export interface Issue {
   artboard?: string;
   /** Area of the artboard the issue refers to, in mm. */
   bbox?: Rect;
+  /** Suggested change that resolves the issue, when one is known. */
+  fix?: IssueFix;
 }
 
 export interface ArtboardSpec {
@@ -115,6 +131,7 @@ export interface RuleFinding {
   node: string;
   message: string;
   bbox?: Rect;
+  fix?: IssueFix;
 }
 
 export interface PreflightRule {

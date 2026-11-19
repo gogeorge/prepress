@@ -61,6 +61,7 @@ export type {
   BarcodeNode,
   CustomNode,
   Issue,
+  IssueFix,
   Level,
   PanelNode,
   PreflightDocument,

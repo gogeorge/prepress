@@ -33,6 +33,7 @@ export function runPreflight(doc: PreflightDocument, rules: readonly PreflightRu
     for (const f of findings) {
       const issue: Issue = { level: f.level, rule: rule.id, node: f.node, message: f.message, artboard: doc.artboard.id };
       if (f.bbox) issue.bbox = f.bbox;
+      if (f.fix) issue.fix = f.fix;
       issues.push(issue);
     }
   }
