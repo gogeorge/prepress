@@ -1,7 +1,7 @@
 {
   "name": "@crasi/prepress",
   "version": "0.1.0",
-  "description": "React components for print-ready labels and packaging artwork: millimetres, inks and regulations instead of pixels, hex codes and viewports, with a preflight engine and PDF export.",
+  "description": "React components for print-ready labels and packaging artwork: millimetres, inks and regulations instead of pixels, hex codes and viewports, with a preflight engine and PDF export (spot colours, PDF/X-4).",
   "license": "MIT",
   "type": "module",
   "publishConfig": {
@@ -17,6 +17,10 @@
     "preflight",
     "pdf",
     "ean13",
+    "gs1",
+    "qr-code",
+    "datamatrix",
+    "pdfx",
     "barcode",
     "cmyk"
   ],
@@ -61,6 +65,7 @@
     "dist",
     "README.md",
     "DECISIONS.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "workspaces": [

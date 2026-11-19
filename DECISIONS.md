@@ -48,7 +48,7 @@ Pipeline: `render` (Artboard handle → display list) → `marks` → `colour pa
 
 ## 4. Colour in v1
 
-Two colour passes ship: `rgb` (ink previews; default) and `cmyk` (DeviceCMYK from each ink's CMYK build). Either way the ink-to-CMYK map is returned from `exportPDF` and embedded in the PDF as an attached `prepress-inks.json` plus a `PrepressInks` Info entry. There is no ICC output intent; the PDF is not PDF/X.
+Two colour passes ship: `rgb` (ink previews; default) and `cmyk` (DeviceCMYK from each ink's CMYK build; since §12 also spot separations and overprint). Either way the ink-to-CMYK map is returned from `exportPDF` and embedded in the PDF as an attached `prepress-inks.json` plus a `PrepressInks` Info entry. There is no ICC output intent; the PDF is not PDF/X.
 
 The reserved ink name `paper` means "no ink" (knocked-out text). It never counts towards `maxInks`.
 
@@ -79,6 +79,8 @@ Panels do not clip their content on screen, so anything that overflows is visibl
 ## 9. Dielines never print in v1
 
 Printing a dieline properly means a spot colour (often named `CutContour` or `Dieline`) set to overprint, which is the out-of-scope spot-colour work. `Dieline` loads the SVG through `<img>`, so scripts inside an untrusted SVG never run.
+
+*Superseded by §13: printing is now opt-in with `print`.*
 
 ## 10. Exports keep working in background tabs
 
@@ -126,3 +128,66 @@ osascript scripts/spike-illustrator/inspect.applescript "$PWD/spike-out"
 ```
 
 `inspect.applescript` needs an absolute folder path. Results are written to `spike-out/results.json`. Variant 20 is the shipped `editable` mode.
+
+## 12. Spot colours, overprint and layer order
+
+Spot inks are `{ type: "spot", separation, cmyk }`. The CMYK colour pass writes them as `[/Separation /Name /DeviceCMYK fn]` with a type 2 (exponential) tint function from white to the CMYK build, so proofs and viewers without separation support still show something close. The registration ink became the reserved `/All` separation, which is what a RIP expects for marks; before, it was DeviceCMYK 100/100/100/100, which is close but not the same. `spotsAsProcess` converts spots to their builds for printers who want a process-only file.
+
+`overprint` sets an ExtGState with `/OP true /op true /OPM 1`. Shapes get it inside `q … Q`. Editable text cannot (Illustrator turns `q/Q` around text into nothing useful, §11, and `q` is not allowed inside `BT … ET`), so editable text switches overprint on with one graphics state and back off with a second.
+
+Underprint (white on film) and technical inks (die lines) must survive whatever is printed over them. In PDF, an object knocks out the other separations beneath it unless the object *on top* overprints, so drawing white or a die line underneath would cut it away wherever the artwork covers it. `arrangeLayers` therefore moves them after the artwork and sets them to overprint, the usual way files are prepared for RIPs. This only happens when they are real separations; in RGB or process output they stay underneath and render as a proof. The cost is that viewers without overprint preview show a white underprint on top of the art.
+
+Existing print output is unchanged: the `tests/golden/` files still match byte for byte, because non-separation, non-overprint colours take exactly the old code path.
+
+## 13. Printing die lines from SVG
+
+`Dieline print` fetches the SVG and parses it with `DOMParser` as `image/svg+xml`. Parsing does not execute scripts, and the module only reads geometry, so untrusted files are still safe. The geometry code (`src/svg/geometry.ts`) is pure and works on anything with `tagName`, `getAttribute` and `children`; it supports paths (all commands, arcs converted to cubics), basic shapes, nested transforms and the root `viewBox` with `preserveAspectRatio`, matching how the `<img>` draws the file. It ignores `use`, `defs`, clip paths, masks and text: a die line drawn with those will be incomplete, which `print.specialInks` cannot detect beyond "no paths". Stroke widths come from the `strokeWidth` prop, not the file, because die lines are a production convention rather than artwork.
+
+`flush()` now waits for any node's `pending()` promise, so `exportPDF` never exports a die line that has not loaded yet.
+
+In `editable` mode die lines are included too. With a spot colour Illustrator should create a `CutContour` swatch, which is what designers expect, but this has not been checked in the Illustrator spike (§11).
+
+## 14. Barcode encoders are written here, and tested with a decoder
+
+EAN-8, UPC-A, QR Code and Data Matrix ECC 200 are implemented in `src/barcode/` instead of depending on a barcode library. bwip-js covers everything but is large and renders to its own drawing model; smaller libraries usually cover one symbology and none supports GS1 FNC1 in both QR Code and Data Matrix. The encoders follow the standards' algorithms (Reed–Solomon over GF(256), QR masking and format information, Data Matrix placement from ISO/IEC 16022 Annex F).
+
+Correctness is checked by decoding: the tests render every symbol to a bitmap and read it back with ZXing (`@zxing/library`, a dev dependency), across QR versions 1–40, every mask, every error correction level, and Data Matrix sizes from 10×10 to 144×144 and the rectangles. Two things found that way: 144×144 interleaves its error correction starting at block 8 (ZXing reads it the same way), and forcing a mask can produce finder-like patterns that trip a detector, which is why automatic mask selection exists.
+
+Limits: Data Matrix uses ASCII encodation only (digit pairs packed; good for GS1 data, not the most compact for long text) and ISO-8859-1 without ECI. QR Code picks one mode for the whole text rather than optimal mixed segments.
+
+The 2D module size defaults (0.396–0.990 mm) are for GS1 symbols scanned at retail point of sale. GS1 publishes different ranges for other applications and revises them; `moduleSizeRule({ min, max })` exists for that reason. Check the current GS1 General Specifications for yours.
+
+## 15. Barcode contrast is an estimate
+
+Retail scanners use red light (about 660 nm). `gs1.contrast` models inks as transparent filters over paper with a reflectance of 0.85 and per-channel absorption of red (cyan 0.92, magenta 0.10, yellow 0.02, black 0.95), then grades the symbol contrast like ISO/IEC 15416 (A ≥ 70%, B ≥ 55%, C ≥ 40%, D ≥ 20%). That is enough to catch the usual mistakes (red or orange bars, light tints, reversed symbols, dark substrates declared as `paper`), but it ignores dot gain, ink density, substrate gloss and print defects. Messages say it is an estimate; only a verifier on a printed proof grades a symbol.
+
+## 16. PDF/X-4
+
+`pdfx` writes what ISO 15930-7 requires that the library controls: a GTS_PDFX output intent with the embedded profile, XMP with `pdfxid:GTS_PDFXVersion`, `Trapped`, matching Info and XMP dates, a document ID in XMP and the trailer, and every font embedded. pdf-lib always writes a `%PDF-1.7` header and has no option to change it; the file uses nothing newer than PDF 1.5 (object and cross-reference streams), so the writer overwrites the header with `%PDF-1.6`, which has the same length and moves no offsets.
+
+Rather than write a file that claims PDF/X and is not, the export fails with a `PdfxError` when it would contain RGB (the `rgb` colour mode or undeclared raw colours) or unembedded standard fonts. The `prepress-inks.json` attachment is dropped because PDF/X-4 does not allow embedded files; the same data stays in the Info dictionary. The document ID is derived from the title, time and artboards, so identical exports produce identical bytes, which keeps output testable.
+
+There is no free PDF/X validator to test against here. poppler's `pdfinfo` identifies the output as PDF/X-4 (ISO 15930-7), but that only reads the metadata. Treat conformance as unverified until checked with Acrobat preflight or callas pdfToolbox.
+
+## 17. Several artboards, one PDF
+
+`exportPDF([a, b])` writes one page per artboard. The writer loops over pages with the page-specific state (page, geometry, font resource keys) reassigned per page, while fonts, separation colour spaces and graphics states are shared objects. For a single artboard the objects are created in exactly the same order as before, so output is byte-identical (the golden tests pass unchanged).
+
+## 18. Headless automation
+
+Measurement needs real layout, so batch checking runs a real page. Artboards register their handles in a module-level set on mount; nothing global exists until the page calls `enableAutomation()`, which assigns `window.__prepress`. `@crasi/prepress/node` talks to that object through `page.evaluate`, which only carries JSON, so byte options are base64-encoded (`toWire`). It accepts any object with `evaluate` and `waitForFunction`, so Playwright and Puppeteer both work, and the package depends on neither.
+
+`npm run test:e2e` bundles a fixture label with Vite (already present through Vitest), serves it, and checks it in Chromium through `checkPage` and `checkUrls`. It is the only test of measurement, die line loading and export against a real layout engine, so it runs in CI as its own job.
+
+## 19. pdf-lib fork evaluated, not adopted
+
+`@cantoo/pdf-lib` (2.11.1) was tested as a replacement, mainly to lift the WOFF2 limitation (§2), embedding Inter from `@fontsource/inter` with subsetting:
+
+| Library + font parser | WOFF2, subset | WOFF, subset | WOFF2 / WOFF, whole |
+|---|---|---|---|
+| pdf-lib 1.17.1 + @pdf-lib/fontkit | crashes asynchronously (uncaught `RangeError` in a timer) | works | embeds |
+| @cantoo/pdf-lib + @pdf-lib/fontkit | throws `RangeError` | **throws** | embeds |
+| @cantoo/pdf-lib + @cantoo/fontkit | throws `RangeError` | works | embeds |
+
+The fork does not fix WOFF2 subsetting and would change every output byte (the golden files), so the project stays on pdf-lib 1.17.1. One finding matters for the current code: with upstream pdf-lib, subsetting WOFF2 is not a catchable error but an uncaught exception, so the writer must keep refusing to embed WOFF2 (it does: §2). Revisit if a fontkit release fixes WOFF2 subsetting.
+
