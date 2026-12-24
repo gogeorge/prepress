@@ -4,7 +4,7 @@ import { parseGs1 } from "../../barcode/gs1.js";
 import { LINEAR_SPECS, validateLinear, type LinearSymbology } from "../../barcode/linear.js";
 import { PAPER } from "../../inks/index.js";
 import { formatMm, round } from "../../units/index.js";
-import { intersect, trimRect } from "../geometry.js";
+import { intersect, trimRect, MEASURED_MM } from "../geometry.js";
 import type { BarcodeNode, Level, PreflightNode, PreflightRule, Rect, RuleFinding } from "../types.js";
 import { backgroundInkAt } from "./background.js";
 
@@ -28,7 +28,7 @@ export const xDimensionRule: PreflightRule = {
     const out: RuleFinding[] = [];
     for (const b of linear(doc.nodes)) {
       const x = b.xDimensionMm;
-      if (x < EAN13_X_MIN_MM - 1e-6 || x > EAN13_X_MAX_MM + 1e-6) {
+      if (x < EAN13_X_MIN_MM - MEASURED_MM || x > EAN13_X_MAX_MM + MEASURED_MM) {
         // Nearest allowed magnification (assumes the barcode is not scaled with CSS).
         const target = x < EAN13_X_MIN_MM ? 0.8 : 2;
         out.push({
@@ -69,7 +69,7 @@ export function moduleSizeRule(options: ModuleSizeOptions = {}): PreflightRule {
       for (const b of barcodes(doc.nodes)) {
         if (isLinear(b) || b.encodeError) continue;
         const x = b.xDimensionMm;
-        if (x < min - 1e-6 || x > max + 1e-6) {
+        if (x < min - MEASURED_MM || x > max + MEASURED_MM) {
           const target = x < min ? min : max;
           out.push({
             level: options.level ?? "error",

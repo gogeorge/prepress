@@ -56,3 +56,11 @@ describe("gs1.checkDigit", () => {
     expect(checkDigitRule.check(doc([barcode(66, 40, { value: "12AB" })]))).toHaveLength(1);
   });
 });
+
+describe("sizes measured in a browser", () => {
+  // What Chromium and WebKit report for an 80% EAN-13 on a scaled artboard.
+  it("accepts a barcode at exactly 80% despite float noise", () => {
+    expect(xDimensionRule.check(doc([barcode(66, 40, { xDimensionMm: 0.263997 })]))).toEqual([]);
+    expect(xDimensionRule.check(doc([barcode(66, 40, { xDimensionMm: 0.2638 })]))).toHaveLength(1);
+  });
+});

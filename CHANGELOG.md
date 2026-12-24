@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- Sizes measured in the browser get 0.0001 mm of slack against a minimum. An EAN-13 at exactly 80% on a scaled artboard was reported as too small.
 - Upgraded the example's Next.js to 16.4.6 (critical advisories in 16.0.0–16.4.4) and undici (via jsdom) to a patched release.
 
 Print output for files that use only process inks is byte-for-byte unchanged (`tests/golden/`).

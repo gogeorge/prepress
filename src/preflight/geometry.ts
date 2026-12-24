@@ -2,6 +2,12 @@ import type { Rect } from "./types.js";
 
 /** Tolerance for geometric comparisons, in mm. */
 export const EPSILON_MM = 0.01;
+/**
+ * Slack for sizes measured in the browser and compared with a legal or print
+ * minimum. Browsers store layout in 32-bit floats, so on a scaled artboard an
+ * EAN-13 at exactly 80% can measure 0.263997 mm instead of 0.264.
+ */
+export const MEASURED_MM = 1e-4;
 
 export function rect(x: number, y: number, width: number, height: number): Rect {
   return { x, y, width, height };

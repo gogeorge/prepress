@@ -1,3 +1,4 @@
+import { MEASURED_MM } from "../geometry.js";
 import { inkPlates, isSpot, isTechnical, PAPER, resolveInk, totalInk } from "../../inks/index.js";
 import { formatMm, mmToPt, round } from "../../units/index.js";
 import type { DielineNode, Level, LineNode, PanelNode, PreflightRule, RuleFinding, TextNode } from "../types.js";
@@ -60,7 +61,7 @@ export const registrationRule: PreflightRule = {
         what = `${round(mmToPt(t.fontSizeMm), 1)} pt text`;
       } else if (n.kind === "line") {
         const l = n as LineNode;
-        if (l.strokeWidthMm >= REGISTRATION_LINE_MM - 1e-6) continue;
+        if (l.strokeWidthMm >= REGISTRATION_LINE_MM - MEASURED_MM) continue;
         what = `${formatMm(l.strokeWidthMm)} line`;
       } else continue;
       for (const ink of n.inks) {
@@ -116,7 +117,7 @@ export function lineWidthRule(options: LineWidthOptions = {}): PreflightRule {
         const l = n as LineNode;
         const reversed = l.inks.includes(PAPER);
         const required = reversed ? minReversed : min;
-        if (l.strokeWidthMm < required - 1e-6) {
+        if (l.strokeWidthMm < required - MEASURED_MM) {
           const pt = round(Math.ceil(mmToPt(required) * 100) / 100, 2);
           out.push({
             level,

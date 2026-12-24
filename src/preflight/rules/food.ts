@@ -1,3 +1,4 @@
+import { MEASURED_MM } from "../geometry.js";
 import { formatMm, round } from "../../units/index.js";
 import type { PanelNode, PreflightDocument, PreflightNode, PreflightRule, QuantityUnit, RuleFinding, TextNode } from "../types.js";
 
@@ -83,7 +84,7 @@ export const netQuantityHeightRule: PreflightRule = {
         out.push({ level: "warn", node: t.id, bbox: t.bbox, message: "Could not measure the height of the figures; check it manually." });
         continue;
       }
-      if (t.figureHeightMm < required - 1e-6) {
+      if (t.figureHeightMm < required - MEASURED_MM) {
         const unitLabel = q.unit === "g" || q.unit === "kg" ? "g" : "ml";
         // Size that reaches the required height, from the measured figure height per point.
         const ratio = t.fontSizeMm && t.figureHeightMm > 0 ? t.figureHeightMm / t.fontSizeMm : undefined;
