@@ -31,6 +31,19 @@
 
 Print output for files that use only process inks is byte-for-byte unchanged (`tests/golden/`).
 
+## 0.2.2
+
+Consecutive runs on one line in the same style are exported as one text object, so `{label}: {value}` no longer opens in Illustrator as three.
+
+## 0.2.1
+
+- CSS `letter-spacing` is written as PDF character spacing (`Tc`).
+- Fonts embedded whole (TTF/OTF) are laid out without contextual substitutions, which had left gaps after hyphens in fonts such as Manrope.
+
+## 0.2.0
+
+PDF for editing in Adobe Illustrator: `exportPDF(ref, { editable: true })`.
+
 ## 0.1.0
 
 First release.

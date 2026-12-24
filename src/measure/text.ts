@@ -23,6 +23,8 @@ export interface TextRun {
   /** Computed CSS colour. */
   color: string;
   underline: boolean;
+  /** CSS letter-spacing in mm (0 for `normal`). The browser adds it after every character, so `rect.width` includes it. */
+  letterSpacing: number;
   metrics: FontMetrics | null;
 }
 
@@ -70,6 +72,7 @@ export function collectTextRuns(root: Element, toMm: ToMm): TextRun[] {
     const italic = cs.fontStyle === "italic" || cs.fontStyle.startsWith("oblique");
     const metrics = fontMetrics({ family: cs.fontFamily, weight, italic });
     const underline = hasUnderline(parent, root);
+    const letterSpacing = pxToMm(parseFloat(cs.letterSpacing) || 0);
     const lang = parent.closest("[lang]")?.getAttribute("lang") ?? "";
 
     // Measure word by word and group into lines by vertical position.
@@ -120,6 +123,7 @@ export function collectTextRuns(root: Element, toMm: ToMm): TextRun[] {
         italic,
         color: cs.color,
         underline,
+        letterSpacing,
         metrics,
       });
       line = [];

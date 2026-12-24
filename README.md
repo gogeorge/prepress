@@ -342,7 +342,7 @@ Pipeline: **render** (vector display list measured from the DOM) â†’ **marks** â
 
 `ExportResult`: `bytes` (`Uint8Array`), `blob`, `inks` (ink map of the inks used), `issues`, `warnings` (font substitutions and similar), `pageSizeMm` (first page), `pages` (`{ artboard, pageSizeMm }` per page).
 
-The page is trim + bleed + mark area. TrimBox and BleedBox are set. Artwork is clipped to the bleed. Text is vector text; each line is scaled horizontally to match its measured on-screen width so line breaks match the screen. The ink map is embedded as an attached `prepress-inks.json` and in the `PrepressInks` Info entry. Without `pdfx`, output is not PDF/X and has no ICC output intent.
+The page is trim + bleed + mark area. TrimBox and BleedBox are set. Artwork is clipped to the bleed. Text is vector text; each line is scaled horizontally to match its measured on-screen width so line breaks match the screen. CSS `letter-spacing` is written as PDF character spacing (`Tc`), which Illustrator opens as tracking, rather than folded into that scale. Fonts embedded whole (TTF/OTF) are laid out without contextual substitutions (`calt`, `liga` and similar), because the glyphs those pick have no width or text in a whole-font embed. The ink map is embedded as an attached `prepress-inks.json` and in the `PrepressInks` Info entry. Without `pdfx`, output is not PDF/X and has no ICC output intent.
 
 #### PDF/X-4
 
@@ -372,6 +372,8 @@ What it costs, and what Illustrator does not keep (tested in Illustrator 2024, s
 
 - Text is drawn at the PDF font's natural width, not squeezed to the screen. A line can come out slightly longer or shorter than on screen. `warnings` lists runs that differ by more than 3%.
 - Each style run is its own text object: a line with bold allergens is several objects. Illustrator splits text at every font change, whatever the PDF says.
+- Each line is its own point-text object. Illustrator never builds area text or paragraphs from a PDF.
+- Every raster image opens in a clip group, with or without an alpha channel. Only a vector logo (paths) arrives without one.
 - Everything is on one layer. Illustrator flattens PDF layers.
 - The marks group is a clip group, clipped to the page. That is how Illustrator opens every PDF group.
 - Dielines are not included. Illustrator would open them as printing paths.

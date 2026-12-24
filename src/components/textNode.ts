@@ -5,7 +5,7 @@ import { collectBackgrounds, collectTextRuns, type TextRun } from "../measure/te
 import { describeFont } from "../measure/metrics.js";
 import { union } from "../preflight/geometry.js";
 import type { TextNode } from "../preflight/types.js";
-import type { Primitive } from "../export/types.js";
+import type { Primitive, TextPrimitive } from "../export/types.js";
 import { mmToPt } from "../units/index.js";
 import type { MeasureEnv, MeasuredNode } from "./context.js";
 
@@ -88,7 +88,7 @@ export function measureTextNode(el: Element, env: MeasureEnv, o: TextNodeOptions
 
 /** Converts a text component's DOM into vector text primitives for export. */
 export function paintText(el: Element, env: MeasureEnv): Primitive[] {
-  return collectTextRuns(el, env.toMm).map((r) => ({
+  return mergeTextRuns(collectTextRuns(el, env.toMm).map((r) => ({
     kind: "text" as const,
     text: r.text,
     x: r.rect.x,
@@ -98,7 +98,57 @@ export function paintText(el: Element, env: MeasureEnv): Primitive[] {
     fill: inkForColor(r.color, env.inks) ?? r.color,
     width: r.rect.width,
     underline: r.underline,
-  }));
+    // Only when set, so display lists without tracking are unchanged.
+    ...(r.letterSpacing ? { letterSpacing: r.letterSpacing } : {}),
+  })));
+}
+
+/** A gap wider than this many ems between two runs on a line is a word space. */
+const WORD_GAP_EM = 0.1;
+/** A gap wider than this many ems is layout (a column, a tab), not a space, and keeps the runs apart. */
+const MAX_JOIN_GAP_EM = 0.6;
+
+/**
+ * Joins consecutive runs that continue one another on the same line in the
+ * same style into one run.
+ *
+ * Runs come one per DOM text node, and a framework splits text into nodes
+ * freely: `{label}: {value}` is three nodes, and a whitespace-only node between
+ * elements is dropped. Left apart, each piece is its own text object in
+ * Illustrator ("INGREDIENTE", ":", "Zahăr, unt de cacao,"). A style change
+ * still starts a new run, which Illustrator would split at anyway.
+ */
+export function mergeTextRuns(runs: TextPrimitive[]): TextPrimitive[] {
+  const out: TextPrimitive[] = [];
+  for (const r of runs) {
+    const prev = out[out.length - 1];
+    if (prev && prev.width !== undefined && r.width !== undefined && sameStyle(prev, r) && Math.abs(r.baseline - prev.baseline) < 0.01) {
+      const gap = r.x - (prev.x + prev.width);
+      if (gap > -0.05 && gap < MAX_JOIN_GAP_EM * r.fontSize) {
+        out[out.length - 1] = {
+          ...prev,
+          text: prev.text + (gap > WORD_GAP_EM * r.fontSize ? " " : "") + r.text,
+          width: r.x + r.width - prev.x,
+        };
+        continue;
+      }
+    }
+    out.push(r);
+  }
+  return out;
+}
+
+function sameStyle(a: TextPrimitive, b: TextPrimitive): boolean {
+  return (
+    a.fontSize === b.fontSize &&
+    a.font.family === b.font.family &&
+    a.font.weight === b.font.weight &&
+    a.font.italic === b.font.italic &&
+    a.fill === b.fill &&
+    Boolean(a.underline) === Boolean(b.underline) &&
+    (a.letterSpacing ?? 0) === (b.letterSpacing ?? 0) &&
+    a.align === b.align
+  );
 }
 
 /** Builds the issue identifier for a component inside a panel. */

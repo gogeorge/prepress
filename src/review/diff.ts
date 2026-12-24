@@ -51,7 +51,7 @@ function content(p: Primitive, q: (n: number) => number): string {
     case "rect":
       return `rect|${p.fill}|${q(p.width)}|${q(p.height)}|${p.underprint ? 1 : 0}`;
     case "text":
-      return `text|${p.text}|${p.fill}|${q(p.fontSize)}|${p.font.family}|${p.font.weight}|${p.font.italic}|${p.underline ? 1 : 0}`;
+      return `text|${p.text}|${p.fill}|${q(p.fontSize)}|${p.font.family}|${p.font.weight}|${p.font.italic}|${p.underline ? 1 : 0}${p.letterSpacing ? `|${q(p.letterSpacing)}` : ""}`;
     case "line":
       return `line|${p.stroke}|${q(p.x2 - p.x1)}|${q(p.y2 - p.y1)}|${q(p.strokeWidth)}`;
     case "circle":
