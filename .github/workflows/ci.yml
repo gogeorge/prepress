@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # vitest and jsdom no longer run on Node 20, but the package still supports it:
+  # build on a current Node, then load every entry point on 20.
+  node20:
+    name: Node 20 (load the built package)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Load as ESM and CommonJS
+        run: |
+          node --input-type=module -e 'for (const e of ["", "/core", "/node"]) await import("@crasi/prepress" + e)'
+          node -e 'for (const e of ["", "/core", "/node"]) require("@crasi/prepress" + e)'
 
   example:
     name: Next.js example

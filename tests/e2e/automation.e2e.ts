@@ -2,6 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PDFDocument } from "pdf-lib";
 import { chromium, type Browser } from "playwright";
 import { build } from "vite";
@@ -9,8 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkPage, checkUrls } from "../../src/node.js";
 import { pageContent, separations } from "../helpers/pdf.js";
 
-const fixture = new URL("./fixture/", import.meta.url).pathname;
-const fonts = new URL("../../examples/next-app/public/fonts/", import.meta.url).pathname;
+const fixture = fileURLToPath(new URL("./fixture/", import.meta.url));
+const fonts = fileURLToPath(new URL("../../examples/next-app/public/fonts/", import.meta.url));
 let dir: string;
 let server: Server;
 let base: string;
