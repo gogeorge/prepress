@@ -1,0 +1,54 @@
+# Publishes @crasi/prepress to npm when a version tag is pushed.
+#
+#   v0.3.0         -> npm dist-tag "latest"
+#   v0.3.0-next.1  -> npm dist-tag "next"
+#
+# Uses npm trusted publishing (OIDC): there is no npm token to store or rotate.
+# The trusted publisher on npmjs.com names this file, so renaming it breaks releases.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # lets npm verify that this workflow is the publisher
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24 # trusted publishing needs npm 11.5.1 or later
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Check the tag and choose the dist-tag
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          case "$version" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          echo "Publishing $version as $dist_tag"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+
+      # prepublishOnly runs the typecheck, tests and build first.
+      - run: npm publish --tag "$DIST_TAG"
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
