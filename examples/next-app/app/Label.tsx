@@ -6,12 +6,14 @@ import {
   Barcode,
   DeclarationList,
   Dieline,
+  gs1DigitalLink,
   InkProvider,
   MandatoryText,
   Panel,
   PreflightPanel,
   usePreflight,
   type ArtboardHandle,
+  type Issue,
 } from "@crasi/prepress";
 import { inks, product, type Locale } from "./product";
 
@@ -20,10 +22,14 @@ export interface LabelProps {
   /** Print the storage line at 5 pt, below the legal x-height minimum. */
   deliberateError: boolean;
   showDieline: boolean;
+  /** Export the dieline as a CutContour separation (CMYK export only). */
+  printDieline: boolean;
   showGuides: boolean;
+  /** Called when a suggested fix is applied from the preflight panel. */
+  onFix: (issue: Issue) => void;
 }
 
-export const Label = forwardRef<ArtboardHandle, LabelProps>(function Label({ locale, deliberateError, showDieline, showGuides }, ref) {
+export const Label = forwardRef<ArtboardHandle, LabelProps>(function Label({ locale, deliberateError, showDieline, printDieline, showGuides, onFix }, ref) {
   const id = `label-${locale}`;
   const { issues } = usePreflight({ artboard: id });
   return (
@@ -42,13 +48,16 @@ export const Label = forwardRef<ArtboardHandle, LabelProps>(function Label({ loc
             guides={showGuides}
             style={{ fontFamily: "Inter, sans-serif" }}
           >
-            <Dieline src="/dies/flowpack.svg" visible={showDieline} />
+            <Dieline src="/dies/flowpack.svg" visible={showDieline} print={printDieline} ink="dieline" />
 
             <Panel name="front" x={0} y={0} width={60} height={80} background="brand" bleed padding={6} style={{ justifyContent: "space-between" }}>
               <MandatoryText role="name" ink="paper" size={17} weight={700} lineHeight={1.05} lang={locale}>
                 {product.name[locale]}
               </MandatoryText>
-              <MandatoryText role="netQuantity" ink="paper" size={14} weight={700}>
+              {/* GS1 Digital Link: scannable at the checkout and by phones. */}
+              <Barcode type="qr" value={gs1DigitalLink(`(01)0${product.gtin}`)} moduleSize={0.45} ink="black" />
+              {/* 400 g needs figures at least 4 mm high (Directive 76/211/EEC). */}
+              <MandatoryText role="netQuantity" ink="paper" size={16} weight={700}>
                 {product.netQuantity[locale]}
               </MandatoryText>
             </Panel>
@@ -74,7 +83,7 @@ export const Label = forwardRef<ArtboardHandle, LabelProps>(function Label({ loc
           </Artboard>
         </div>
         <div className="side">
-          <PreflightPanel issues={issues} title={`Preflight · ${locale.toUpperCase()}`} />
+          <PreflightPanel issues={issues} title={`Preflight · ${locale.toUpperCase()}`} onFix={onFix} />
         </div>
       </div>
     </InkProvider>

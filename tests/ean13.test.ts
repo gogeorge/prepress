@@ -48,5 +48,9 @@ describe("EAN-13", () => {
     expect(g.totalWidth).toBeCloseTo(113 * 0.33);
     expect(g.totalHeight).toBeCloseTo(25.93);
     expect(ean13Geometry(0.8).x).toBeCloseTo(0.264);
+    // Truncated: digits keep their size, bars get shorter.
+    const t = ean13Geometry(1, 11);
+    expect(t.barHeight).toBe(11);
+    expect(t.totalHeight).toBeCloseTo(11 + 25.93 - 22.85);
   });
 });

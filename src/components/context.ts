@@ -28,6 +28,8 @@ export interface NodeRegistration {
   element(): Element | null;
   measure(env: MeasureEnv): MeasuredNode | null;
   paint?(env: MeasureEnv): Primitive[];
+  /** Resolves when asynchronous content (e.g. a fetched SVG) is ready; `flush()` waits for it. */
+  pending?(): Promise<unknown> | undefined;
 }
 
 export interface ArtboardContextValue {
@@ -55,6 +57,7 @@ export const PanelContext = createContext<PanelContextValue | null>(null);
 export interface InkContextValue {
   inks: InkMap;
   maxInks?: number;
+  maxTotalInk?: number;
   defaultInk: string;
   /** Screen colour for an ink name; magenta for undeclared inks so they stand out. */
   preview(name: string): string;
@@ -74,6 +77,7 @@ export function useArtboardNode(reg: NodeRegistration): void {
       element: () => latest.current.element(),
       measure: (env) => latest.current.measure(env),
       paint: (env) => latest.current.paint?.(env) ?? [],
+      pending: () => latest.current.pending?.(),
     });
   }, [artboard]);
   // Every render may change layout: ask for a (debounced) re-measure.

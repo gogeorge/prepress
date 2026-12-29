@@ -51,10 +51,14 @@ describe("font files", () => {
     const warnings: string[] = [];
     await writePdf(
       {
-        spec,
-        marks: resolveMarks(spec, false),
-        artwork: [{ kind: "text", text: "a", x: 1, baseline: 5, fontSize: 3, font: { family: "Woffy", weight: 400, italic: false }, fill: "black", color: { space: "rgb", r: 0, g: 0, b: 0 } }],
-        markPrimitives: [],
+        pages: [
+          {
+            spec,
+            marks: resolveMarks(spec, false),
+            artwork: [{ kind: "text", text: "a", x: 1, baseline: 5, fontSize: 3, font: { family: "Woffy", weight: 400, italic: false }, fill: "black", color: { space: "rgb", r: 0, g: 0, b: 0 } }],
+            markPrimitives: [],
+          },
+        ],
         fonts: [{ source: { family: "Woffy", src: fakeWoff2 }, bytes: fakeWoff2, xHeightRatio: 0.5 }],
       },
       warnings,
@@ -83,10 +87,14 @@ describe("font files", () => {
       const spec = { id: "t", trim: [50, 20] as const, bleed: 3, safe: 3 };
       await writePdf(
         {
-          spec,
-          marks: resolveMarks(spec, false),
-          artwork: [{ kind: "text", text: "COD-CH3036W", x: 1, baseline: 5, fontSize: 3, font: { family: "Fake", weight: 700, italic: false }, fill: "black", color: { space: "rgb", r: 0, g: 0, b: 0 } }],
-          markPrimitives: [],
+          pages: [
+            {
+              spec,
+              marks: resolveMarks(spec, false),
+              artwork: [{ kind: "text", text: "COD-CH3036W", x: 1, baseline: 5, fontSize: 3, font: { family: "Fake", weight: 700, italic: false }, fill: "black", color: { space: "rgb", r: 0, g: 0, b: 0 } }],
+              markPrimitives: [],
+            },
+          ],
           fonts: [{ source: { family: "Fake", weight: 700, src: fakeTtf }, bytes: fakeTtf, xHeightRatio: 0.5 }],
           editable,
         },

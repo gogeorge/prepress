@@ -26,6 +26,7 @@ export const bleedRule: PreflightRule = {
       for (const [side, beyond] of Object.entries(sides)) {
         if (beyond >= -EPSILON_MM && beyond < b - EPSILON_MM) {
           out.push({
+            fix: { description: "Extend the background into the bleed", prop: "bleed", value: true },
             level: "error",
             node: n.id,
             bbox: r,

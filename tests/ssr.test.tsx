@@ -6,6 +6,7 @@ import {
   DeclarationList,
   Dieline,
   InkProvider,
+  Line,
   localize,
   MandatoryText,
   Panel,
@@ -60,6 +61,29 @@ describe("server rendering", () => {
     expect(html).toContain('aria-label="EAN-13 4006381333931"');
     expect(html).toContain("width:126mm");
     expect(html).toContain("No issues found.");
+  });
+
+  it("renders a Line in the panel's unit", () => {
+    const html = renderToString(
+      <Artboard trim={[2, 1]} unit="in">
+        <Panel name="p" x={0} y={0} width={2} height={1}>
+          <Line thickness={0.75} />
+          <Line orientation="vertical" length={0.5} />
+        </Panel>
+      </Artboard>,
+    );
+    expect(html).toContain('role="separator"');
+    expect(html).toContain("height:0.75pt");
+    expect(html).toContain("height:12.7mm");
+  });
+
+  it("renders a truncated barcode in the artboard's unit", () => {
+    const html = renderToString(
+      <Artboard trim={[40, 30]}>
+        <Barcode type="ean13" value="4006381333931" barHeight={11} showDigits={false} />
+      </Artboard>,
+    );
+    expect(html).toContain('height="12.65mm"'); // 11 mm bars + 5X guard extension
   });
 
   it("uppercases highlights per locale", () => {

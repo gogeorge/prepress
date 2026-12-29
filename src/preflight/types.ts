@@ -10,6 +10,20 @@ export interface Rect {
   height: number;
 }
 
+/**
+ * A machine-readable suggestion for resolving an issue: set `prop` on the
+ * component identified by the issue's `node` to `value`. Apps can offer it as
+ * a one-click fix; the library never changes props itself.
+ */
+export interface IssueFix {
+  /** Human-readable summary, e.g. "Set size to 6.9 pt". */
+  description: string;
+  /** Component prop to change, e.g. "size", "magnification", "value". */
+  prop: string;
+  /** New value for the prop. */
+  value: string | number | boolean;
+}
+
 export interface Issue {
   level: Level;
   /** Rule id, e.g. "eu1169.xHeight". */
@@ -22,6 +36,8 @@ export interface Issue {
   artboard?: string;
   /** Area of the artboard the issue refers to, in mm. */
   bbox?: Rect;
+  /** Suggested change that resolves the issue, when one is known. */
+  fix?: IssueFix;
 }
 
 export interface ArtboardSpec {
@@ -57,6 +73,19 @@ export interface PanelNode extends NodeBase {
   rect: Rect;
   /** Filled background, with its painted extent (which may reach into the bleed). */
   background?: { ink: string; rect: Rect };
+  /** Underprint (e.g. white ink on clear film), with its painted extent. */
+  underprint?: { ink: string; rect: Rect };
+  /** Field of vision the panel belongs to (panels seen together from one viewpoint). Default: the panel name. */
+  face?: string;
+}
+
+/** A printing die line (Dieline with `print`). */
+export interface DielineNode extends NodeBase {
+  kind: "dieline";
+  /** Number of paths read from the SVG. */
+  paths: number;
+  /** Why the SVG could not be read, if it could not. */
+  error?: string;
 }
 
 export interface TextNode extends NodeBase {
@@ -79,19 +108,49 @@ export interface TextNode extends NodeBase {
   /** Content items that have no translation for the requested locale. */
   missingTranslations?: string[];
   locale?: string;
+  /** The rendered text, lines joined with spaces. */
+  text?: string;
+  /** Smallest measured height of the figures (digits), in mm. Null when there are digits but no measurement; absent without digits. */
+  figureHeightMm?: number | null;
+  /** Declared nominal quantity, for net quantity checks. */
+  quantity?: { value: number; unit: QuantityUnit };
 }
+
+export type QuantityUnit = "g" | "kg" | "ml" | "cl" | "l";
+
+export type BarcodeSymbology = "ean13" | "ean8" | "upca" | "qr" | "datamatrix";
 
 export interface BarcodeNode extends NodeBase {
   kind: "barcode";
-  symbology: "ean13";
+  symbology: BarcodeSymbology;
+  /** The value as given to the component (for GS1 symbols, the element string). */
   value: string;
+  /**
+   * Linear symbols: effective magnification (1 = 0.330 mm X). 2D symbols:
+   * rendered scale relative to the requested module size.
+   */
   magnification: number;
-  /** Narrowest module width, in mm. */
+  /** Narrowest module width (linear) or module size (2D), in mm. */
   xDimensionMm: number;
-  /** Bars only, in mm. */
+  /** Bars (linear) or the symbol without its quiet zone (2D), in mm. */
   barsRect: Rect;
-  /** Quiet zones as reserved by the component (full required width), in mm. */
-  quietZones: { left: Rect; right: Rect };
+  /** Quiet zones as reserved by the component (full required width), in mm. 2D symbols have all four sides. */
+  quietZones: { left: Rect; right: Rect; top?: Rect; bottom?: Rect };
+  /** Height of the data bars as printed, in mm (linear only). */
+  barHeightMm?: number;
+  /** Full (untruncated) bar height for the measured X-dimension, in mm (linear only). */
+  fullBarHeightMm?: number;
+  /** The value is a GS1 element string, encoded with FNC1. */
+  gs1?: boolean;
+  /** Why the value could not be encoded, if it could not. */
+  encodeError?: string;
+}
+
+export interface LineNode extends NodeBase {
+  kind: "line";
+  orientation: "horizontal" | "vertical";
+  /** Line thickness, in mm. */
+  strokeWidthMm: number;
 }
 
 /** Node type for consumer-defined components checked by custom rules. */
@@ -100,13 +159,15 @@ export interface CustomNode extends NodeBase {
   data?: Record<string, unknown>;
 }
 
-export type PreflightNode = PanelNode | TextNode | BarcodeNode | CustomNode;
+export type PreflightNode = PanelNode | TextNode | BarcodeNode | LineNode | DielineNode | CustomNode;
 
 /** Everything a rule can inspect. Plain data: rules never touch the DOM. */
 export interface PreflightDocument {
   artboard: ArtboardSpec;
   inks: InkMap;
   maxInks?: number;
+  /** Total ink limit (C+M+Y+K) in percent, from the InkProvider. */
+  maxTotalInk?: number;
   nodes: PreflightNode[];
 }
 
@@ -115,6 +176,7 @@ export interface RuleFinding {
   node: string;
   message: string;
   bbox?: Rect;
+  fix?: IssueFix;
 }
 
 export interface PreflightRule {

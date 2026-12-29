@@ -1,7 +1,7 @@
 {
   "name": "@crasi/prepress",
-  "version": "0.2.2",
-  "description": "React components for print-ready labels and packaging artwork: millimetres, inks and regulations instead of pixels, hex codes and viewports, with a preflight engine and PDF export.",
+  "version": "0.3.0-next.1",
+  "description": "React components for print-ready labels and packaging artwork: millimetres, inks and regulations instead of pixels, hex codes and viewports, with a preflight engine and PDF export (spot colours, PDF/X-4).",
   "license": "MIT",
   "type": "module",
   "publishConfig": {
@@ -17,6 +17,10 @@
     "preflight",
     "pdf",
     "ean13",
+    "gs1",
+    "qr-code",
+    "datamatrix",
+    "pdfx",
     "barcode",
     "cmyk"
   ],
@@ -45,12 +49,23 @@
         "default": "./dist/cjs/core.js"
       }
     },
+    "./node": {
+      "import": {
+        "types": "./dist/esm/node.d.ts",
+        "default": "./dist/esm/node.js"
+      },
+      "require": {
+        "types": "./dist/cjs/node.d.ts",
+        "default": "./dist/cjs/node.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "README.md",
     "DECISIONS.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "workspaces": [
@@ -60,7 +75,8 @@
     "build": "node scripts/clean.mjs && tsc -p tsconfig.build.esm.json && tsc -p tsconfig.build.cjs.json && node scripts/postbuild.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "peerDependencies": {
     "react": "^18.2.0 || ^19.0.0",
@@ -71,10 +87,13 @@
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@zxing/library": "^0.21.3",
     "jsdom": "^30.1.2",
+    "playwright": "^1.63.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^7.0.2",

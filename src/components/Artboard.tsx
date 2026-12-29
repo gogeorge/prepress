@@ -19,6 +19,7 @@ import { defaultRules, minXHeightMm } from "../preflight/rules/index.js";
 import { defaultPreflightStore, type PreflightStore } from "../preflight/store.js";
 import type { ArtboardSpec, Issue, PreflightDocument, PreflightNode, PreflightRule } from "../preflight/types.js";
 import type { Primitive } from "../export/types.js";
+import type { Annotation } from "../review/diff.js";
 import { toMm, type Unit } from "../units/index.js";
 import {
   ArtboardContext,
@@ -29,6 +30,7 @@ import {
   type NodeRegistration,
 } from "./context.js";
 import { useInks } from "./useInks.js";
+import { registerArtboard } from "../automation/browser.js";
 
 export type ArtboardUnit = Exclude<Unit, "px">;
 
@@ -57,6 +59,11 @@ export interface ArtboardProps {
   store?: PreflightStore;
   /** Called whenever the set of issues changes. */
   onPreflight?: (issues: Issue[]) => void;
+  /**
+   * Non-printing outlines drawn over the artwork, e.g. the changes from
+   * `changeAnnotations(diffDisplayLists(approved, current))`.
+   */
+  annotations?: readonly Annotation[];
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -178,6 +185,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     }
     const document: PreflightDocument = { artboard: spec, inks: inkCtx.inks, nodes };
     if (inkCtx.maxInks !== undefined) document.maxInks = inkCtx.maxInks;
+    if (inkCtx.maxTotalInk !== undefined) document.maxTotalInk = inkCtx.maxTotalInk;
     const issues = runPreflight(document, rules);
     const key = JSON.stringify(issues);
     store.set(spec.id, issues);
@@ -260,8 +268,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     [],
   );
 
-  useImperativeHandle(
-    ref,
+  const handle = useMemo(
     (): ArtboardHandle => ({
       get id() {
         return latest.current.spec.id;
@@ -281,6 +288,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
       async flush() {
         await document.fonts?.ready;
         await fontsSettled();
+        await Promise.all([...entries.current].map((e) => e.reg.pending?.()?.catch(() => undefined)));
         clearMetricsCache();
         // Let components react to late font loads (e.g. re-fit text) before measuring.
         await nextFrame();
@@ -297,6 +305,8 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
     }),
     [env, measureNow, ordered],
   );
+  useImperativeHandle(ref, () => handle, [handle]);
+  useEffect(() => registerArtboard(handle), [handle]);
 
   const sheetW = W + 2 * B;
   const sheetH = H + 2 * B;
@@ -333,7 +343,7 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
           >
             {children}
           </div>
-          {(guides || showIssues) && (
+          {(guides || showIssues || (props.annotations?.length ?? 0) > 0) && (
             <svg
               aria-hidden="true"
               viewBox={`${-B} ${-B} ${sheetW} ${sheetH}`}
@@ -369,6 +379,23 @@ export const Artboard = forwardRef<ArtboardHandle, ArtboardProps>(function Artbo
                       <title>{`[${i.rule}] ${i.node}: ${i.message}`}</title>
                     </rect>
                   ))}
+              {props.annotations?.map((a, k) => (
+                <rect
+                  key={`a${k}`}
+                  data-prepress-annotation=""
+                  x={a.bbox.x}
+                  y={a.bbox.y}
+                  width={Math.max(a.bbox.width, 0.2)}
+                  height={Math.max(a.bbox.height, 0.2)}
+                  stroke={a.color ?? "#0090ff"}
+                  fill="none"
+                  strokeDasharray="3 2"
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth={1.5}
+                >
+                  {a.label && <title>{a.label}</title>}
+                </rect>
+              ))}
             </svg>
           )}
         </div>

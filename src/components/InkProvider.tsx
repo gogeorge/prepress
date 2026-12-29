@@ -9,6 +9,8 @@ export interface InkProviderProps {
   inks: InkMap;
   /** Maximum number of distinct inks the artwork may use (checked by the `inkLimit` rule). */
   maxInks?: number;
+  /** Total ink limit (C+M+Y+K) for any ink, in percent. Checked by `print.totalInk`; 300% is assumed when unset. */
+  maxTotalInk?: number;
   /** Ink used when a component has no `ink` prop. Defaults to the first declared ink. */
   defaultInk?: string;
   children?: ReactNode;
@@ -16,7 +18,7 @@ export interface InkProviderProps {
 
 const UNDECLARED_PREVIEW = "#ff00ff";
 
-export function InkProvider({ inks, maxInks, defaultInk, children }: InkProviderProps) {
+export function InkProvider({ inks, maxInks, maxTotalInk, defaultInk, children }: InkProviderProps) {
   const value = useMemo<InkContextValue>(() => {
     const problems = validateInks(inks);
     if (problems.length && typeof console !== "undefined") console.error(`[prepress] InkProvider: ${problems.join("; ")}`);
@@ -27,7 +29,8 @@ export function InkProvider({ inks, maxInks, defaultInk, children }: InkProvider
       preview: (name) => resolveInk(name, inks)?.preview ?? UNDECLARED_PREVIEW,
     };
     if (maxInks !== undefined) ctx.maxInks = maxInks;
+    if (maxTotalInk !== undefined) ctx.maxTotalInk = maxTotalInk;
     return ctx;
-  }, [inks, maxInks, defaultInk]);
+  }, [inks, maxInks, maxTotalInk, defaultInk]);
   return <InkContext.Provider value={value}>{children}</InkContext.Provider>;
 }

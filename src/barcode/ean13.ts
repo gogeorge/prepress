@@ -21,9 +21,10 @@ export const EAN13_TOTAL_HEIGHT_MM = 25.93;
 /** Guard bars extend below the data bars by this many modules. */
 export const EAN13_GUARD_EXTENSION = 5;
 
-const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
-const G = ["0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111"];
-const R = ["1110010", "1100110", "1101100", "1000010", "1011100", "1001110", "1010000", "1000100", "1001000", "1110100"];
+/** EAN/UPC odd-parity (L), even-parity (G) and right-hand (R) character patterns. */
+export const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+export const G = ["0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111"];
+export const R = ["1110010", "1100110", "1101100", "1000010", "1011100", "1001110", "1010000", "1000100", "1001000", "1110100"];
 /** Parity pattern of the left half, selected by the first (implicit) digit. */
 const PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
 
@@ -140,11 +141,15 @@ export interface Ean13Geometry {
   hriBaseline: number;
 }
 
-/** Physical dimensions of an EAN-13 symbol at a given magnification (1 = 100%). */
-export function ean13Geometry(magnification = 1): Ean13Geometry {
+/**
+ * Physical dimensions of an EAN-13 symbol at a given magnification (1 = 100%).
+ * `barHeightMm` overrides the data bar height; less than the full height for
+ * the magnification truncates the symbol.
+ */
+export function ean13Geometry(magnification = 1, barHeightMm?: number): Ean13Geometry {
   const x = EAN13_X_NOMINAL_MM * magnification;
-  const barHeight = EAN13_BAR_HEIGHT_MM * magnification;
-  const totalHeight = EAN13_TOTAL_HEIGHT_MM * magnification;
+  const barHeight = barHeightMm ?? EAN13_BAR_HEIGHT_MM * magnification;
+  const totalHeight = barHeight + (EAN13_TOTAL_HEIGHT_MM - EAN13_BAR_HEIGHT_MM) * magnification;
   return {
     x,
     quietLeft: EAN13_QUIET_LEFT * x,

@@ -24,6 +24,12 @@ export interface MandatoryTextProps {
   as?: "div" | "p" | "span" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   /** Language of the text (BCP 47), used for hyphenation and case mapping. */
   lang?: string;
+  /**
+   * Nominal quantity, for text with role "netQuantity": the legal minimum
+   * height of its figures depends on it (`eu.netQuantityHeight`). When
+   * omitted, it is read from the text ("500 g", "1,5 l").
+   */
+  quantity?: { value: number; unit: "g" | "kg" | "ml" | "cl" | "l" };
   /** Overrides the identifier used in issues. */
   name?: string;
   className?: string;
@@ -42,6 +48,7 @@ export function MandatoryText({
   lineHeight = 1.2,
   as = "div",
   lang,
+  quantity,
   name,
   className,
   style,
@@ -61,6 +68,7 @@ export function MandatoryText({
       if (!el) return null;
       const o: Parameters<typeof measureTextNode>[2] = { component: "MandatoryText", panel: panel?.name, ink: inkName, appliedColor: color, mandatory: true };
       if (role !== undefined) o.role = role;
+      if (quantity !== undefined) o.quantity = quantity;
       return measureTextNode(el, env, o);
     },
     paint: (env) => (ref.current ? paintText(ref.current, env) : []),

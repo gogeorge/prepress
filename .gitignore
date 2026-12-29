@@ -5,3 +5,4 @@ dist/
 next-env.d.ts
 .DS_Store
 spike-out/
+examples/next-app/AGENTS.md

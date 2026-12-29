@@ -20,6 +20,7 @@ export interface TextNodeOptions {
   overflowMm?: number;
   missingTranslations?: string[];
   locale?: string;
+  quantity?: TextNode["quantity"];
 }
 
 function sameColor(a: string, b: string) {
@@ -74,27 +75,32 @@ export function measureTextNode(el: Element, env: MeasureEnv, o: TextNodeOptions
   if (o.overflowMm !== undefined) node.overflowMm = o.overflowMm;
   if (o.missingTranslations?.length) node.missingTranslations = o.missingTranslations;
   if (o.locale !== undefined) node.locale = o.locale;
+  if (o.quantity !== undefined) node.quantity = o.quantity;
+  if (runs.length) node.text = runs.map((r) => r.text).join(" ");
+  const figures = runs.filter((r) => /\d/.test(r.text));
+  if (figures.length) {
+    const heights = figures.map((r) => (r.metrics?.figureHeightRatio ? r.metrics.figureHeightRatio * r.fontSizeMm : null));
+    node.figureHeightMm = heights.includes(null) ? null : Math.min(...(heights as number[]));
+  }
   const { id: _id, ...rest } = node;
   return rest;
 }
 
 /** Converts a text component's DOM into vector text primitives for export. */
 export function paintText(el: Element, env: MeasureEnv): Primitive[] {
-  return mergeTextRuns(
-    collectTextRuns(el, env.toMm).map((r) => ({
-      kind: "text" as const,
-      text: r.text,
-      x: r.rect.x,
-      baseline: r.baseline,
-      fontSize: r.fontSizeMm,
-      font: { family: r.family, weight: r.weight, italic: r.italic },
-      fill: inkForColor(r.color, env.inks) ?? r.color,
-      width: r.rect.width,
-      underline: r.underline,
-      // Only when set, so display lists without tracking are unchanged.
-      ...(r.letterSpacing ? { letterSpacing: r.letterSpacing } : {}),
-    })),
-  );
+  return mergeTextRuns(collectTextRuns(el, env.toMm).map((r) => ({
+    kind: "text" as const,
+    text: r.text,
+    x: r.rect.x,
+    baseline: r.baseline,
+    fontSize: r.fontSizeMm,
+    font: { family: r.family, weight: r.weight, italic: r.italic },
+    fill: inkForColor(r.color, env.inks) ?? r.color,
+    width: r.rect.width,
+    underline: r.underline,
+    // Only when set, so display lists without tracking are unchanged.
+    ...(r.letterSpacing ? { letterSpacing: r.letterSpacing } : {}),
+  })));
 }
 
 /** A gap wider than this many ems between two runs on a line is a word space. */

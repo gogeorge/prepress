@@ -1,3 +1,4 @@
+import { MEASURED_MM } from "../geometry.js";
 import { formatMm, mmToPt, round } from "../../units/index.js";
 import type { PreflightRule, RuleFinding, TextNode } from "../types.js";
 
@@ -25,18 +26,18 @@ export const xHeightRule: PreflightRule = {
         out.push({ level: "warn", node: t.id, bbox: t.bbox, message: "Could not measure the x-height of this text; check it manually." });
         continue;
       }
-      if (t.xHeightMm < required - 1e-6) {
+      if (t.xHeightMm < required - MEASURED_MM) {
         const font = t.font ? ` (${t.font})` : "";
-        const suggestion =
-          t.xHeightRatio && t.xHeightRatio > 0
-            ? ` Use at least ${round(Math.ceil(mmToPt(required / t.xHeightRatio) * 10) / 10, 1)} pt in this font.`
-            : "";
-        out.push({
+        const minPt = t.xHeightRatio && t.xHeightRatio > 0 ? round(Math.ceil(mmToPt(required / t.xHeightRatio) * 10) / 10, 1) : undefined;
+        const suggestion = minPt !== undefined ? ` Use at least ${minPt} pt in this font.` : "";
+        const f: RuleFinding = {
           level: "error",
           node: t.id,
           bbox: t.bbox,
           message: `x-height ${formatMm(t.xHeightMm)}${font} is below the ${formatMm(required, 1)} minimum (${basis}).${suggestion}`,
-        });
+        };
+        if (minPt !== undefined) f.fix = { description: `Set size to ${minPt} pt`, prop: "size", value: minPt };
+        out.push(f);
       }
     }
     return out;

@@ -12,8 +12,10 @@ export { MandatoryText } from "./components/MandatoryText.js";
 export type { MandatoryTextProps } from "./components/MandatoryText.js";
 export { DeclarationList, localize } from "./components/DeclarationList.js";
 export type { DeclarationItem, DeclarationListProps, HighlightStyle, LocalizedString } from "./components/DeclarationList.js";
+export { Line } from "./components/Line.js";
+export type { LineProps } from "./components/Line.js";
 export { Barcode } from "./components/Barcode.js";
-export type { BarcodeProps } from "./components/Barcode.js";
+export type { BarcodeProps, LinearBarcodeProps, MatrixBarcodeProps } from "./components/Barcode.js";
 export { PreflightPanel } from "./components/PreflightPanel.js";
 export type { PreflightPanelProps } from "./components/PreflightPanel.js";
 
@@ -21,3 +23,6 @@ export { usePreflight } from "./preflight/usePreflight.js";
 export type { PreflightResult, UsePreflightOptions } from "./preflight/usePreflight.js";
 
 export { downloadPDF, exportPDF } from "./export/exportPDF.js";
+
+export { enableAutomation, mountedArtboards } from "./automation/browser.js";
+export type { AutomationApi, AutomationExport } from "./automation/browser.js";

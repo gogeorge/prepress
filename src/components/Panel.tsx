@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
-import { EPSILON_MM } from "../preflight/geometry.js";
+import { EPSILON_MM, inset } from "../preflight/geometry.js";
 import type { PanelNode, Rect } from "../preflight/types.js";
 import { ArtboardContext, PanelContext, useArtboardNode } from "./context.js";
 import { useInks } from "./useInks.js";
@@ -18,6 +18,20 @@ export interface PanelProps {
   background?: string;
   /** Extend the background into the bleed on every side where the panel touches the trim edge. Default false. */
   bleed?: boolean;
+  /**
+   * Ink printed under the panel, e.g. a spot "White" on clear or metallic
+   * film. Covers the painted background (or the panel when it has none). With
+   * separations it is exported on top, set to overprint, as RIPs expect.
+   */
+  underprint?: string;
+  /** Shrink the underprint by this much on every side so it hides under the artwork, in the Artboard's unit. Default 0. */
+  underprintChoke?: number;
+  /**
+   * Field of vision: panels with the same face are seen together, e.g. the
+   * front of a box and the top flap. Used by `eu1169.fieldOfVision`.
+   * Default: the panel name (each panel is its own face).
+   */
+  face?: string;
   /** Inner padding, in the Artboard's unit. Default 0. */
   padding?: number;
   /** Gap between children, in the Artboard's unit. Default 0. */
@@ -39,7 +53,23 @@ export function backgroundRect(rect: Rect, trim: readonly [number, number], blee
   return { x: rect.x - l, y: rect.y - t, width: rect.width + l + r, height: rect.height + t + b };
 }
 
-export function Panel({ name, x, y, width, height, background, bleed = false, padding = 0, gap = 0, className, style, children }: PanelProps) {
+export function Panel({
+  name,
+  x,
+  y,
+  width,
+  height,
+  background,
+  bleed = false,
+  underprint,
+  underprintChoke = 0,
+  face,
+  padding = 0,
+  gap = 0,
+  className,
+  style,
+  children,
+}: PanelProps) {
   const artboard = useContext(ArtboardContext);
   const inks = useInks();
   const conv = artboard?.toMm ?? ((v: number) => v);
@@ -49,16 +79,23 @@ export function Panel({ name, x, y, width, height, background, bleed = false, pa
   const trim = artboard?.spec.trim ?? [Infinity, Infinity];
   const bleedMm = artboard?.spec.bleed ?? 0;
   const bg = background !== undefined ? backgroundRect(rect, trim, bleedMm, bleed) : undefined;
+  const under = underprint !== undefined ? inset(bg ?? backgroundRect(rect, trim, bleedMm, bleed), conv(underprintChoke)) : undefined;
 
   useArtboardNode({
     baseId: () => name,
     element: () => ref.current,
     measure: () => {
-      const node: Omit<PanelNode, "id"> = { kind: "panel", component: "Panel", name, rect, bbox: rect, inks: background ? [background] : [] };
+      const used = [...(underprint !== undefined ? [underprint] : []), ...(background !== undefined ? [background] : [])];
+      const node: Omit<PanelNode, "id"> = { kind: "panel", component: "Panel", name, rect, bbox: rect, inks: used };
       if (background !== undefined && bg) node.background = { ink: background, rect: bg };
+      if (underprint !== undefined && under) node.underprint = { ink: underprint, rect: under };
+      if (face !== undefined) node.face = face;
       return node;
     },
-    paint: () => (background !== undefined && bg ? [{ kind: "rect", ...bg, fill: background }] : []),
+    paint: () => [
+      ...(underprint !== undefined && under && under.width > 0 && under.height > 0 ? [{ kind: "rect" as const, ...under, fill: underprint, underprint: true }] : []),
+      ...(background !== undefined && bg ? [{ kind: "rect" as const, ...bg, fill: background }] : []),
+    ],
   });
 
   return (
